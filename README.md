@@ -250,6 +250,8 @@ VITE_BACKEND_URL=http://localhost:5000
 5. Start the backend API server:
    ```bash
    python app.py
+   # Or from the project root directory:
+   npm run dev:backend
    ```
    The server starts at `http://localhost:5000` with the scheduler running in the background.
 
@@ -275,6 +277,8 @@ VITE_BACKEND_URL=http://localhost:5000
 4. Start the Vite development server:
    ```bash
    npm run dev
+   # Or from the project root directory:
+   npm run dev:frontend
    ```
 
 5. Open your browser at `http://localhost:5173` to explore the job board.

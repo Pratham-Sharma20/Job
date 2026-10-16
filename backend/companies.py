@@ -9,21 +9,48 @@ COMPANIES = {
         "provider": "greenhouse",
         "board": "groww",
     },
+    "Razorpay": {
+        "provider": "greenhouse",
+        "board": "razorpaysoftwareprivatelimited",
+        "india_only": True,
+    },
     "Rubrik": {
         "provider": "greenhouse",
         "board": "rubrik",
         "india_only": True,   # Global board — pre-filter to India offices only
     },
-    "Postman": {
+    "Zenoti": {
         "provider": "greenhouse",
-        "board": "postman",
-        "india_only": True,   # Global board — pre-filter to India offices only
+        "board": "zenoti",
+        "india_only": True,
+    },
+    "Sprinklr": {
+        "provider": "workday",
+        "host": "https://sprinklr.wd1.myworkdayjobs.com",
+        "tenant": "sprinklr",
+        "site": "careers",
+        "search_queries": ["software", "engineer", "intern", "developer", "backend", "frontend"]
+    },
+    "BrowserStack": {
+        "provider": "workday",
+        "host": "https://browserstack.wd3.myworkdayjobs.com",
+        "tenant": "browserstack",
+        "site": "External",
+        "search_queries": ["software", "engineer", "intern", "developer", "backend", "frontend"]
     },
 
     # Lever boards (Active & Verified)
     "CRED": {
         "provider": "lever",
         "board": "cred",
+    },
+    "Paytm": {
+        "provider": "lever",
+        "board": "paytm",
+    },
+    "Meesho": {
+        "provider": "lever",
+        "board": "meesho",
     },
 
     # Workday portals (Active & Verified)

@@ -38,6 +38,14 @@ from scrapers.sap import scrape_sap
 from scrapers.micron import scrape_micron
 from scrapers.paypal import scrape_paypal
 from scrapers.zoom import scrape_zoom
+from scrapers.zerodha import scrape_zerodha
+from scrapers.zoho import scrape_zoho
+from scrapers.adobe import scrape_adobe
+from scrapers.apple import scrape_apple
+from scrapers.google import scrape_google
+from scrapers.microsoft import scrape_microsoft
+from scrapers.chargebee import scrape_chargebee
+from scrapers.intel import scrape_intel
 
 
 def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
@@ -129,6 +137,14 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         ("Micron", scrape_micron),
         ("PayPal", scrape_paypal),
         ("Zoom", scrape_zoom),
+        ("Zerodha", scrape_zerodha),
+        ("Zoho", scrape_zoho),
+        ("Adobe", scrape_adobe),
+        ("Apple", scrape_apple),
+        ("Google", scrape_google),
+        ("Microsoft", scrape_microsoft),
+        ("Chargebee", scrape_chargebee),
+        ("Intel", scrape_intel),
     ]
 
     for name, scraper_fn in custom_scrapers:

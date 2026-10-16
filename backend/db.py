@@ -1,8 +1,11 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
 # Load variables from .env file (safe no-op if file doesn't exist)
+env_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=env_path)
 load_dotenv()
 
 MONGO_URI = os.environ.get("MONGO_URI")

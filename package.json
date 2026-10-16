@@ -1,0 +1,14 @@
+{
+  "name": "job-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Early-Career Job Board & Automated Aggregator",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd backend && python app.py",
+    "dev:frontend": "npm --prefix frontend run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

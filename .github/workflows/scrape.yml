@@ -9,6 +9,7 @@ on:
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
     - name: Checkout repository
@@ -25,19 +26,16 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r backend/requirements.txt
 
-    - name: Install Playwright browsers (for Google Scraper)
+    - name: Install Playwright browsers with OS dependencies
       run: |
         python -m playwright install --with-deps chromium
 
-    - name: Run Scrapers
+    - name: Run Master Job Scraper
       env:
         MONGO_URI: ${{ secrets.MONGO_URI }}
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        PYTHONUNBUFFERED: "1"
       run: |
-        # Change directory to backend to ensure paths match
         cd backend
-        python ms.py
-        python google.py
-        python custom_scrape.py
         python test.py

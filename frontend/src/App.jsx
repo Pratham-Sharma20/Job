@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Sidebar from "./components/Sidebar/Sidebar";
 import Hero from "./components/Hero/Hero";
 import JobList from "./components/JobList/JobList";
@@ -10,29 +10,70 @@ function App() {
   const [search, setSearch] = useState("");
   const [selectedCompanies, setSelectedCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
-  
+  const [loadingMessage, setLoadingMessage] = useState("Loading jobs...");
+  const [error, setError] = useState(null);
+
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const jobsPerPage = 12;
 
-  useEffect(() => {
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-    fetch(`${backendUrl}/jobs`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setJobs(data);
-        } else {
-          console.error("Expected an array but got:", data);
-          setJobs([]);
+  const fetchJobs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setLoadingMessage("Loading jobs...");
+
+    const primaryUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+    const cloudFallbackUrl = "https://job-1-c6d4.onrender.com";
+
+    const fetchEndpoint = async (baseUrl, timeoutMs) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(`${baseUrl}/jobs`, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error("Invalid response format");
+        return data;
+      } catch (err) {
+        clearTimeout(timer);
+        throw err;
+      }
+    };
+
+    try {
+      // 1. Try configured backend URL
+      const data = await fetchEndpoint(primaryUrl, 10000);
+      setJobs(data);
+      setLoading(false);
+    } catch (err) {
+      console.warn(`Primary backend (${primaryUrl}) unavailable:`, err.message);
+
+      // 2. If primary was localhost and failed, try cloud fallback
+      if (primaryUrl.includes("localhost") || primaryUrl.includes("127.0.0.1")) {
+        setLoadingMessage(
+          "Local backend not detected. Connecting to cloud server (may take ~30s on cold start)..."
+        );
+        try {
+          const cloudData = await fetchEndpoint(cloudFallbackUrl, 45000);
+          setJobs(cloudData);
+          setLoading(false);
+          return;
+        } catch (cloudErr) {
+          console.warn("Cloud fallback also unavailable:", cloudErr.message);
         }
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Error fetching jobs:", err);
-        setLoading(false);
-      });
+      }
+
+      setError(
+        "Could not load jobs from backend. Make sure the backend server is running."
+      );
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchJobs();
+  }, [fetchJobs]);
 
   // Reset to first page when search or filter changes
   useEffect(() => {
@@ -67,9 +108,15 @@ function App() {
       />
       <main className="main">
         <Hero search={search} setSearch={setSearch} />
-        <JobList jobs={currentJobs} loading={loading} />
+        <JobList 
+          jobs={currentJobs} 
+          loading={loading} 
+          loadingMessage={loadingMessage}
+          error={error} 
+          onRetry={fetchJobs} 
+        />
         
-        {!loading && filteredJobs.length > 0 && (
+        {!loading && !error && filteredJobs.length > 0 && (
           <Pagination 
             currentPage={currentPage} 
             totalPages={totalPages} 
