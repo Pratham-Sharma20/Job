@@ -13,6 +13,7 @@ from companies import COMPANIES
 from adapters.greenhouse import scrape_greenhouse_board
 from adapters.lever import scrape_lever_board
 from adapters.workday import scrape_workday_instance
+from adapters.kula import scrape_kula_board
 
 # Import custom scrapers
 from scrapers.flipkart import scrape_flipkart
@@ -46,6 +47,21 @@ from scrapers.google import scrape_google
 from scrapers.microsoft import scrape_microsoft
 from scrapers.chargebee import scrape_chargebee
 from scrapers.intel import scrape_intel
+from scrapers.jupiter import scrape_jupiter
+from scrapers.jar import scrape_jar
+from scrapers.navi import scrape_navi
+from scrapers.coindcx import scrape_coindcx
+from scrapers.khatabook import scrape_khatabook
+from scrapers.whatfix import scrape_whatfix
+from scrapers.freshworks import scrape_freshworks
+from scrapers.hasura import scrape_hasura
+from scrapers.icertis import scrape_icertis
+from scrapers.darwinbox import scrape_darwinbox
+from scrapers.urbancompany import scrape_urbancompany
+from scrapers.ola import scrape_ola
+from scrapers.delhivery import scrape_delhivery
+from scrapers.licious import scrape_licious
+from scrapers.dream11 import scrape_dream11
 
 
 def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
@@ -145,6 +161,21 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         ("Microsoft", scrape_microsoft),
         ("Chargebee", scrape_chargebee),
         ("Intel", scrape_intel),
+        ("Jupiter", scrape_jupiter),
+        ("Jar", scrape_jar),
+        ("Navi", scrape_navi),
+        ("CoinDCX", scrape_coindcx),
+        ("Khatabook", scrape_khatabook),
+        ("Whatfix", scrape_whatfix),
+        ("Freshworks", scrape_freshworks),
+        ("Hasura", scrape_hasura),
+        ("Icertis", scrape_icertis),
+        ("Darwinbox", scrape_darwinbox),
+        ("UrbanCompany", scrape_urbancompany),
+        ("Ola", scrape_ola),
+        ("Delhivery", scrape_delhivery),
+        ("Licious", scrape_licious),
+        ("Dream11", scrape_dream11),
     ]
 
     for name, scraper_fn in custom_scrapers:
@@ -170,6 +201,8 @@ def run_all_scrapers() -> List[PipelineMetrics]:
                 )
             elif provider == "lever":
                 scrape_lever_board(company, config["board"], m)
+            elif provider == "kula":
+                scrape_kula_board(company, config["board"], m)
             elif provider == "workday":
                 scrape_workday_instance(
                     company=company,

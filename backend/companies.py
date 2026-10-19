@@ -24,6 +24,26 @@ COMPANIES = {
         "board": "zenoti",
         "india_only": True,
     },
+    "HighRadius": {
+        "provider": "greenhouse",
+        "board": "highradius",
+        "india_only": True,
+    },
+    "Harness": {
+        "provider": "greenhouse",
+        "board": "harnessinc",
+        "india_only": True,
+    },
+    "InMobi": {
+        "provider": "greenhouse",
+        "board": "inmobi",
+        "india_only": True,
+    },
+    "Glance": {
+        "provider": "greenhouse",
+        "board": "glance",
+        "india_only": True,
+    },
     "Sprinklr": {
         "provider": "workday",
         "host": "https://sprinklr.wd1.myworkdayjobs.com",
@@ -51,6 +71,20 @@ COMPANIES = {
     "Meesho": {
         "provider": "lever",
         "board": "meesho",
+    },
+    "FiMoney": {
+        "provider": "lever",
+        "board": "epifi",
+    },
+
+    # Kula ATS portals (Active & Verified)
+    "Slice": {
+        "provider": "kula",
+        "board": "slice",
+    },
+    "Acko": {
+        "provider": "kula",
+        "board": "acko",
     },
 
     # Workday portals (Active & Verified)
