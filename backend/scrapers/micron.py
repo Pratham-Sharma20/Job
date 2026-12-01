@@ -29,9 +29,10 @@ def scrape_micron(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
 
     queries = [
         "software",
-        "intern",
         "engineer",
         "developer",
+        "backend",
+        "frontend",
         "firmware",
         "system",
         "data",
@@ -74,18 +75,13 @@ def scrape_micron(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
 
                     department = pos.get("department", "")
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "university", "graduate", "entry level", "fresher", "associate", "trainee"]
-                    )
-
                     raw_jobs.append({
                         "job_id": f"micron-{job_id}",
                         "company": "Micron",
                         "title": title,
                         "location": loc_str,
                         "country": "India",
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": apply_link,
                         "description": f"Department: {department}. Location: {loc_str}",
                         "source": "Micron Eightfold",

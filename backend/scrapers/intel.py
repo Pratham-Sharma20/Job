@@ -22,8 +22,8 @@ INTEL_CONFIG = {
     "search_queries": [
         "software engineer India",
         "software development engineer India",
-        "intern India",
-        "graduate intern India",
+        "software developer India",
+        "full stack India",
         "backend India",
         "frontend India",
         "system software India",

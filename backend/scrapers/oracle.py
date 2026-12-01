@@ -30,11 +30,11 @@ def scrape_oracle(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
         "software",
         "developer",
         "engineer",
-        "intern",
+        "backend",
+        "frontend",
         "cloud",
         "database",
-        "infrastructure",
-        "ai"
+        "infrastructure"
     ]
 
     seen_ids = set()
@@ -71,18 +71,13 @@ def scrape_oracle(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                 posted_date = req.get("PostingDate", "")
                 link = f"https://careers.oracle.com/en/sites/jobsearch/job/{req_id}"
 
-                is_early_career = any(
-                    kw in title.lower()
-                    for kw in ["intern", "graduate", "entry level", "fresher", "associate", "trainee"]
-                )
-
                 raw_jobs.append({
                     "job_id": f"oracle-{req_id}",
                     "company": "Oracle",
                     "title": title,
                     "location": location,
                     "country": "India",
-                    "experience_text": "0-1 years" if is_early_career else "",
+                    "experience_text": "",
                     "apply_link": link,
                     "posted_date": posted_date,
                     "source": "Oracle Careers",

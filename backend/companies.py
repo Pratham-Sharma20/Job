@@ -49,14 +49,14 @@ COMPANIES = {
         "host": "https://sprinklr.wd1.myworkdayjobs.com",
         "tenant": "sprinklr",
         "site": "careers",
-        "search_queries": ["software", "engineer", "intern", "developer", "backend", "frontend"]
+        "search_queries": ["software", "engineer", "developer", "backend", "frontend", "full stack", "devops"]
     },
     "BrowserStack": {
         "provider": "workday",
         "host": "https://browserstack.wd3.myworkdayjobs.com",
         "tenant": "browserstack",
         "site": "External",
-        "search_queries": ["software", "engineer", "intern", "developer", "backend", "frontend"]
+        "search_queries": ["software", "engineer", "developer", "backend", "frontend", "full stack", "sdet"]
     },
 
     # Lever boards (Active & Verified)
@@ -108,7 +108,7 @@ COMPANIES = {
         "tenant": "nvidia",
         "site": "NVIDIAExternalCareerSite",
         "country_facets": [],
-        "search_queries": ["software engineer", "intern"]
+        "search_queries": ["software engineer", "software developer", "backend", "systems engineer", "devops"]
     },
     "Salesforce": {
         "provider": "workday",
@@ -120,13 +120,13 @@ COMPANIES = {
         "search_queries": [
             "software engineer",
             "software development engineer",
-            "intern",
+            "software developer",
             "backend",
             "frontend",
             "full stack",
             "developer",
-            "member of technical staff",
-            "associate"
+            "devops",
+            "sdet"
         ]
     },
     "Stripe": {
@@ -147,8 +147,8 @@ COMPANIES = {
         "search_queries": [
             "software engineer India",
             "software development engineer India",
-            "intern India",
-            "graduate intern India",
+            "software developer India",
+            "full stack India",
             "backend India",
             "frontend India",
             "system software India",
@@ -166,12 +166,12 @@ COMPANIES = {
         "search_queries": [
             "software engineer",
             "software development engineer",
-            "intern",
+            "software developer",
             "backend",
             "frontend",
             "full stack",
             "developer",
-            "associate"
+            "devops"
         ]
     },
     "Twilio": {
@@ -187,14 +187,14 @@ COMPANIES = {
         "search_queries": [
             "software engineer",
             "software development engineer",
-            "intern",
+            "software developer",
             "backend",
             "frontend",
             "full stack",
             "developer",
             "data engineer",
             "ai engineer",
-            "associate"
+            "devops"
         ]
     },
     "Mastercard": {
@@ -205,14 +205,14 @@ COMPANIES = {
         "search_queries": [
             "software engineer",
             "software development engineer",
-            "intern",
+            "software developer",
             "backend",
             "frontend",
             "full stack",
             "developer",
             "data engineer",
             "ai engineer",
-            "associate"
+            "devops"
         ]
     }
 }

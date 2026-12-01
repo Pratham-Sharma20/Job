@@ -32,7 +32,7 @@ def scrape_sap(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
     queries = [
         "SAP software developer",
         "SAP software engineer",
-        "SAP intern",
+        "SAP backend developer",
         "SAP cloud developer",
         "SAP ABAP developer",
         "SAP data engineer"
@@ -78,18 +78,13 @@ def scrape_sap(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                             continue
                         seen_ids.add(job_id_part)
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "graduate", "entry level", "fresher", "associate", "trainee"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"sap-{job_id_part}",
                             "company": "SAP",
                             "title": title,
                             "location": location,
                             "country": "India",
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "source": "SAP Careers",
                         })

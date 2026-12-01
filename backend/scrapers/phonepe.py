@@ -142,7 +142,7 @@ def scrape_phonepe_via_playwright() -> list:
                         "title": title,
                         "location": loc if "india" in loc.lower() else f"{loc}, India",
                         "country": "India",
-                        "experience_text": title,
+                        "experience_text": "",
                         "apply_link": link,
                         "description": f"Department: {dept}",
                         "source": "PhonePe Careers",

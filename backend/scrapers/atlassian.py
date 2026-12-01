@@ -69,18 +69,13 @@ def scrape_atlassian(metrics: Optional[PipelineMetrics] = None) -> PipelineMetri
 
                     link = href if href.startswith("http") else f"https://www.atlassian.com{href}"
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "graduate", "entry level", "fresher", "associate"]
-                    )
-
                     raw_jobs.append({
                         "job_id": f"atlassian-{job_id}",
                         "company": "Atlassian",
                         "title": title,
                         "location": loc_text,
                         "country": "India",
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": link,
                         "description": f"Location: {loc_text}",
                         "source": "Atlassian Careers",

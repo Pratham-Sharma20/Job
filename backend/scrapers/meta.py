@@ -37,11 +37,11 @@ def scrape_meta(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
         "https://www.metacareers.com/jobs?" + "&".join(
             [f"offices[{i}]={quote_plus(loc)}" for i, loc in enumerate(india_offices)]
         ),
-        # 2. Targeted early-career & SWE searches
-        "https://www.metacareers.com/jobs?q=intern",
-        "https://www.metacareers.com/jobs?q=university",
+        # 2. Targeted Software Engineering & related technical searches
         "https://www.metacareers.com/jobs?q=software%20engineer",
+        "https://www.metacareers.com/jobs?q=software%20developer",
         "https://www.metacareers.com/jobs?q=production%20engineer",
+        "https://www.metacareers.com/jobs?q=systems%20engineer",
     ]
 
     seen_ids = set()
@@ -103,11 +103,6 @@ def scrape_meta(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                         desc_parts.append(f"Subteams: {', '.join(sub_teams)}")
                     description = " | ".join(desc_parts)
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "university", "new grad", "early career", "entry level", "graduate"]
-                    )
-
                     link = f"https://www.metacareers.com/jobs/{job_id}/"
 
                     raw_jobs.append({
@@ -116,7 +111,7 @@ def scrape_meta(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                         "title": title,
                         "location": loc_str,
                         "country": "India" if any("india" in loc.lower() for loc in locations) else "",
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": link,
                         "description": description,
                         "source": "Meta Careers",

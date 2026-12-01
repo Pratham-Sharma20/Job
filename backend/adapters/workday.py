@@ -6,6 +6,7 @@ Fetches jobs from Workday public CXS endpoints (Walmart, Nvidia, etc.) and forwa
 import requests
 from typing import Optional, List, Dict, Any
 from pipeline import process_jobs_batch, PipelineMetrics
+from filters import DEFAULT_SEARCH_QUERIES
 
 def scrape_workday_instance(
     company: str,
@@ -30,7 +31,7 @@ def scrape_workday_instance(
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
 
-    queries = search_queries if search_queries else ["software engineer", "intern"]
+    queries = search_queries if search_queries else DEFAULT_SEARCH_QUERIES
     facets: Dict[str, Any] = {}
     if applied_facets:
         facets.update(applied_facets)
@@ -66,7 +67,7 @@ def scrape_workday_instance(
                     for job in job_postings:
                         external_path = job.get("externalPath", "")
                         bullet_fields = job.get("bulletFields", [])
-                        job_id = external_path or job.get("bulletFields", [""])[0] if bullet_fields else ""
+                        job_id = external_path or (bullet_fields[0] if bullet_fields else "")
                         
                         if job_id in seen_ids:
                             continue

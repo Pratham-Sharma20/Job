@@ -25,13 +25,13 @@ SALESFORCE_CONFIG = {
     "search_queries": [
         "software engineer",
         "software development engineer",
-        "intern",
+        "software developer",
         "backend",
         "frontend",
         "full stack",
         "developer",
-        "member of technical staff",
-        "associate"
+        "devops",
+        "sdet"
     ]
 }
 

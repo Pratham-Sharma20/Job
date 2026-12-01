@@ -25,11 +25,12 @@ def scrape_cisco(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
 
     queries = [
         "software",
-        "intern",
         "engineer",
         "developer",
+        "backend",
+        "frontend",
         "cloud",
-        "security"
+        "devops"
     ]
 
     seen_ids = set()
@@ -81,18 +82,13 @@ def scrape_cisco(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                             "el => el.closest('[data-ph-at-id=\"jobs-list-item\"], li, div.card') ? el.closest('[data-ph-at-id=\"jobs-list-item\"], li, div.card').innerText : ''"
                         )
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "university", "graduate", "entry level", "fresher", "co-op", "trainee"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"cisco-{job_id_part}",
                             "company": "Cisco",
                             "title": title,
                             "location": "India",
                             "country": "India",
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "description": container_text[:1000] if container_text else "",
                             "source": "Cisco Careers",

@@ -29,11 +29,11 @@ def scrape_amd(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
     queries = [
         "software",
         "engineer",
-        "intern",
         "developer",
+        "backend",
+        "frontend",
+        "full stack",
         "firmware",
-        "silicon",
-        "gpu",
         "ai"
     ]
 
@@ -67,18 +67,13 @@ def scrape_amd(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                     location = j.get("full_location") or f"{city}, {country}".strip(", ")
                     link = j.get("meta_data", {}).get("canonical_url") or f"https://careers.amd.com/jobs/{req_id}"
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "graduate", "entry level", "fresher", "co-op", "trainee"]
-                    )
-
                     raw_jobs.append({
                         "job_id": f"amd-{req_id}",
                         "company": "AMD",
                         "title": title,
                         "location": location,
                         "country": "India" if "india" in location.lower() else country,
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": link,
                         "description": j.get("description", "")[:1000],
                         "source": "AMD Careers",

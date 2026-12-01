@@ -9,6 +9,7 @@ from urllib.parse import quote_plus
 from typing import List, Optional
 from db import jobs_collection
 from pipeline import process_single_job, process_jobs_batch, PipelineMetrics
+from filters import DEFAULT_SEARCH_QUERIES
 from companies import COMPANIES
 from adapters.greenhouse import scrape_greenhouse_board
 from adapters.lever import scrape_lever_board
@@ -65,16 +66,11 @@ from scrapers.dream11 import scrape_dream11
 
 
 def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
-    """Scrapes Amazon Jobs API strictly for early-career India SDE/SWE roles."""
+    """Scrapes Amazon Jobs API for India Software Engineering and related roles."""
     if metrics is None:
         metrics = PipelineMetrics("Amazon")
 
-    queries = [
-        "software development engineer intern",
-        "sde intern",
-        "software development engineer new grad",
-        "sde i",
-    ]
+    queries = DEFAULT_SEARCH_QUERIES
 
     for q in queries:
         url = (
@@ -103,7 +99,7 @@ def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
                     "title": title,
                     "location": normalized_location,
                     "country": "India",
-                    "experience_text": "0-1 years" if any(w in title.lower() for w in ["intern", "new grad", "sde i", "sde 1"]) else "",
+                    "experience_text": "",
                     "apply_link": link,
                     "posted_date": job.get("posted_date", ""),
                     "description": job.get("description_short", ""),

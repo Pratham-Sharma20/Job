@@ -31,7 +31,7 @@ def scrape_uber(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
     queries = [
         "Uber software",
         "Uber engineer",
-        "Uber intern",
+        "Uber developer",
         "Uber backend",
         "Uber frontend",
         "Uber data",
@@ -78,18 +78,13 @@ def scrape_uber(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                             continue
                         seen_ids.add(job_id_part)
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "graduate", "entry level", "fresher", "associate"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"uber-{job_id_part}",
                             "company": "Uber",
                             "title": title,
                             "location": location,
                             "country": "India",
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "source": "Uber Careers",
                         })

@@ -29,13 +29,12 @@ def scrape_qualcomm(metrics: Optional[PipelineMetrics] = None) -> PipelineMetric
     queries = [
         "software",
         "engineer",
-        "intern",
         "developer",
+        "backend",
+        "frontend",
         "firmware",
-        "modem",
-        "ai",
-        "hardware",
-        "systems"
+        "systems",
+        "devops"
     ]
 
     seen_ids = set()
@@ -75,18 +74,13 @@ def scrape_qualcomm(metrics: Optional[PipelineMetrics] = None) -> PipelineMetric
                     else:
                         link = f"https://careers.qualcomm.com/careers/job/{pid}"
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "graduate", "entry level", "fresher", "associate", "trainee"]
-                    )
-
                     raw_jobs.append({
                         "job_id": f"qualcomm-{pid}",
                         "company": "Qualcomm",
                         "title": title,
                         "location": loc_str,
                         "country": "India",
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": link,
                         "description": f"Department: {dept}" if dept else "",
                         "source": "Qualcomm Careers",

@@ -29,9 +29,9 @@ def scrape_netflix(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics
     queries = [
         "software",
         "engineer",
-        "data",
-        "intern",
         "developer",
+        "backend",
+        "frontend",
         "platform",
         "infrastructure"
     ]
@@ -71,18 +71,13 @@ def scrape_netflix(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics
 
                 link = p.get("canonicalPositionUrl") or f"https://explore.jobs.netflix.net/careers/job/{pid}"
 
-                is_early_career = any(
-                    kw in title.lower()
-                    for kw in ["intern", "graduate", "entry level", "fresher", "associate"]
-                )
-
                 raw_jobs.append({
                     "job_id": f"netflix-{pid}",
                     "company": "Netflix",
                     "title": title,
                     "location": loc_str,
                     "country": "India" if any("india" in loc.lower() for loc in locations) else "",
-                    "experience_text": "0-1 years" if is_early_career else "",
+                    "experience_text": "",
                     "apply_link": link,
                     "description": f"Department: {dept}" if dept else "",
                     "source": "Netflix Careers",

@@ -29,8 +29,9 @@ def scrape_servicenow(metrics: Optional[PipelineMetrics] = None) -> PipelineMetr
     queries = [
         "software",
         "engineer",
-        "intern",
         "developer",
+        "backend",
+        "frontend",
         "cloud",
         "qa",
         "full stack"
@@ -70,18 +71,13 @@ def scrape_servicenow(metrics: Optional[PipelineMetrics] = None) -> PipelineMetr
                     dept_obj = item.get("department", {})
                     dept_name = dept_obj.get("label", "") if isinstance(dept_obj, dict) else ""
 
-                    is_early_career = any(
-                        kw in title.lower()
-                        for kw in ["intern", "graduate", "entry level", "fresher", "associate", "trainee"]
-                    )
-
                     raw_jobs.append({
                         "job_id": f"servicenow-{jid}",
                         "company": "ServiceNow",
                         "title": title,
                         "location": location,
                         "country": "India",
-                        "experience_text": "0-1 years" if is_early_career else "",
+                        "experience_text": "",
                         "apply_link": link,
                         "description": f"Department: {dept_name}" if dept_name else "",
                         "source": "ServiceNow Careers",

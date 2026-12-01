@@ -1,174 +1,132 @@
 import unittest
-from filters import evaluate_job, is_india_location, get_technical_track, is_senior_role
+from filters import (
+    evaluate_job,
+    is_india_location,
+    get_technical_track,
+    is_target_job_title,
+    normalize_title,
+)
+
 
 class TestFilters(unittest.TestCase):
 
-    def test_positive_cases(self):
-        # 1. Software Engineer with explicit 0-1 years
-        res = evaluate_job(
-            title="Software Engineer",
-            location="Bangalore, Karnataka",
-            min_exp=0,
-            max_exp=1
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["reason"], "valid_experience")
-        self.assertEqual(res["track"], "Software Engineering")
+    def test_title_normalization(self):
+        self.assertEqual(normalize_title("  SDE-II / Full-Stack (Backend) "), "sde ii full stack backend")
+        self.assertEqual(normalize_title("Node.js Developer"), "nodejs developer")
+        self.assertEqual(normalize_title("Site Reliability Engineer (SRE)"), "site reliability engineer sre")
 
-        # 2. Software Engineer with experience_text
-        res = evaluate_job(
-            title="Software Engineer",
-            location="Bengaluru",
-            experience_text="0-1 years"
-        )
-        self.assertTrue(res["valid"])
-        self.assertIn(res["reason"], ["valid_fresher", "valid_experience"])
+    def test_core_software_engineering_titles(self):
+        core_titles = [
+            "Software Engineer",
+            "Software Engineering - Core Systems",
+            "Software Developer",
+            "Software Development Engineer",
+            "SDE",
+            "SDE I",
+            "SDE II",
+            "SDE III",
+            "SDE-2",
+            "SWE",
+            "SWE I",
+            "SWE II",
+            "SWE III",
+            "Associate Software Engineer",
+            "Junior Software Engineer",
+            "Senior Software Engineer",
+            "Sr. Software Engineer",
+            "Full Stack Developer",
+            "Full-Stack Engineer",
+            "Backend Developer",
+            "Back-End Engineer",
+            "Frontend Developer",
+            "Front-End Engineer",
+        ]
+        for title in core_titles:
+            with self.subTest(title=title):
+                res = evaluate_job(title=title, location="Bengaluru, India")
+                self.assertTrue(res["valid"], f"Expected {title!r} to be valid, got {res}")
+                self.assertEqual(res["reason"], "valid_title")
 
-        # 3. Software Engineer Intern with missing experience
-        res = evaluate_job(
-            title="Software Engineer Intern",
-            location="Hyderabad",
-            min_exp=None,
-            max_exp=None
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["reason"], "valid_intern")
+    def test_related_engineering_titles(self):
+        related_titles = [
+            "Application Developer",
+            "Application Engineer",
+            "Systems Engineer",
+            "Platform Engineer",
+            "Product Engineer",
+            "Web Developer",
+            "API Developer",
+            "Cloud Software Engineer",
+            "DevOps Engineer",
+            "Site Reliability Engineer (SRE)",
+            "SRE",
+            "Java Developer",
+            "Python Developer",
+            "Node.js Developer",
+            "React Developer",
+            "Software Development Engineer in Test (SDET)",
+            "SDET",
+            "QA Automation Engineer",
+            "Mobile Application Developer",
+            "Android Developer",
+            "iOS Developer",
+            "Machine Learning Engineer",
+            "Data Engineer",
+        ]
+        for title in related_titles:
+            with self.subTest(title=title):
+                res = evaluate_job(title=title, location="Hyderabad, India")
+                self.assertTrue(res["valid"], f"Expected {title!r} to be valid, got {res}")
+                self.assertEqual(res["reason"], "valid_title")
 
-        # 4. SDE 1 with missing experience
-        res = evaluate_job(
-            title="SDE 1",
-            location="Pune, India",
-            min_exp=None,
-            max_exp=None
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["reason"], "valid_fresher")
-
-        # 5. Graduate Software Engineer with missing experience
-        res = evaluate_job(
-            title="Graduate Software Engineer",
-            location="Gurugram",
-            min_exp=None,
-            max_exp=None
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["reason"], "valid_fresher")
-
-        # 6. Machine Learning Engineer (0-1 yrs exp)
-        res = evaluate_job(
-            title="Machine Learning Engineer",
-            location="Noida, Uttar Pradesh",
-            min_exp=0,
-            max_exp=1
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["track"], "AI / ML")
-        self.assertEqual(res["reason"], "valid_experience")
-
-        # 7. Data Engineer Intern
-        res = evaluate_job(
-            title="Data Engineer Intern",
-            location="India",
-            min_exp=None,
-            max_exp=None
-        )
-        self.assertTrue(res["valid"])
-        self.assertEqual(res["track"], "Data Engineering")
-        self.assertEqual(res["reason"], "valid_intern")
-
-        # 8. SDE Specialist (specialist should NOT be rejected as senior!)
-        res = evaluate_job(
-            title="Software Engineer Specialist",
-            location="Bengaluru",
-            min_exp=0,
-            max_exp=1
-        )
-        self.assertTrue(res["valid"])
+    def test_experience_is_not_an_exclusion_criterion(self):
+        # 2+ years, 3+ years, 5+ years, and missing experience must all pass
+        cases = [
+            ("Software Engineer", 2, 4, "2-4 years"),
+            ("Senior Software Engineer", 3, 6, "3-6 years"),
+            ("SDE II", 3, None, "3+ years"),
+            ("Backend Engineer", 5, 8, "5-8 years"),
+            ("DevOps Engineer", None, None, ""),
+            ("Software Engineer Intern", 0, 1, "0-1 years"),
+        ]
+        for title, min_exp, max_exp, exp_text in cases:
+            with self.subTest(title=title, exp_text=exp_text):
+                res = evaluate_job(
+                    title=title,
+                    location="Bangalore, Karnataka",
+                    min_exp=min_exp,
+                    max_exp=max_exp,
+                    experience_text=exp_text,
+                )
+                self.assertTrue(res["valid"], f"Expected {title!r} ({exp_text}) to pass, got {res}")
 
     def test_negative_cases(self):
-        # 1. Software Engineer with 1-2 years
+        # Unrelated job titles
+        unrelated_titles = [
+            "HR Intern",
+            "Product Manager",
+            "Technical Recruiter",
+            "Sales Executive",
+            "Marketing Manager",
+            "Software Engineering Manager",
+            "Director of Software Engineering",
+            "Business Analyst",
+        ]
+        for title in unrelated_titles:
+            with self.subTest(title=title):
+                res = evaluate_job(title=title, location="Bengaluru, India")
+                self.assertFalse(res["valid"], f"Expected {title!r} to be excluded, got {res}")
+                self.assertEqual(res["reason"], "non_technical")
+
+        # Non-India location
         res = evaluate_job(
             title="Software Engineer",
-            location="Bangalore",
-            min_exp=1,
-            max_exp=2
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "experience_too_high")
-
-        # 2. Software Engineer with 0-2 years
-        res = evaluate_job(
-            title="Software Engineer",
-            location="Bangalore",
-            min_exp=0,
-            max_exp=2
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "experience_too_high")
-
-        # 3. Software Engineer with min 2+ years
-        res = evaluate_job(
-            title="Software Engineer",
-            location="Bangalore",
-            min_exp=2
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "experience_too_high")
-
-        # 4. Plain Software Engineer with missing experience
-        res = evaluate_job(
-            title="Software Engineer",
-            location="Bangalore",
-            min_exp=None,
-            max_exp=None
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "missing_early_career_signal")
-
-        # 5. Senior Software Engineer
-        res = evaluate_job(
-            title="Senior Software Engineer",
-            location="Bangalore",
-            min_exp=0,
-            max_exp=1
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "senior_role")
-
-        # 6. Lead SDE
-        res = evaluate_job(
-            title="Lead SDE",
-            location="Bengaluru",
-            min_exp=0,
-            max_exp=1
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "senior_role")
-
-        # 7. Engineering Manager
-        res = evaluate_job(
-            title="Software Engineering Manager",
-            location="Hyderabad"
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "senior_role")
-
-        # 8. Non-India location
-        res = evaluate_job(
-            title="Software Engineer Intern",
             location="San Francisco, CA",
-            country="United States"
+            country="United States",
         )
         self.assertFalse(res["valid"])
         self.assertEqual(res["reason"], "non_india")
 
-        # 9. Non-technical role
-        res = evaluate_job(
-            title="HR Intern",
-            location="Bengaluru, India"
-        )
-        self.assertFalse(res["valid"])
-        self.assertEqual(res["reason"], "non_technical")
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,9 +32,10 @@ def scrape_linkedin(metrics: Optional[PipelineMetrics] = None) -> PipelineMetric
     queries = [
         "software",
         "engineer",
-        "intern",
         "developer",
-        "data",
+        "backend",
+        "frontend",
+        "full stack",
         "site reliability"
     ]
 
@@ -73,18 +74,13 @@ def scrape_linkedin(metrics: Optional[PipelineMetrics] = None) -> PipelineMetric
                             continue
                         seen_ids.add(job_id_part)
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "graduate", "entry level", "fresher", "associate"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"linkedin-{job_id_part}",
                             "company": "LinkedIn",
                             "title": title,
                             "location": location,
                             "country": "India",
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "source": "LinkedIn Careers",
                         })

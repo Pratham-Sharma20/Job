@@ -61,7 +61,7 @@ def scrape_flipkart(metrics: Optional[PipelineMetrics] = None):
                 "title": title,
                 "location": loc_text,
                 "country": "India",
-                "experience_text": "0-1 years" if any(w in title.lower() for w in ["intern", "graduate", "fresher", "entry", "sde 1", "sde i"]) else "",
+                "experience_text": "",
                 "apply_link": link,
                 "source": "Flipkart Careers",
             })

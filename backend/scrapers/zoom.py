@@ -37,7 +37,8 @@ def scrape_zoom(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                 "https://www.careers.zoom.us/job-results#/",
                 "https://www.careers.zoom.us/job-results#/?keyword=India",
                 "https://www.careers.zoom.us/job-results#/?keyword=engineer",
-                "https://www.careers.zoom.us/job-results#/?keyword=intern",
+                "https://www.careers.zoom.us/job-results#/?keyword=software",
+                "https://www.careers.zoom.us/job-results#/?keyword=developer",
             ]
 
             for url in urls:
@@ -87,18 +88,13 @@ def scrape_zoom(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
                                     loc_text = l
                                     break
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "university", "graduate", "entry level", "fresher", "associate"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"zoom-{job_id_part}",
                             "company": "Zoom",
                             "title": title,
                             "location": loc_text,
                             "country": "India" if any(t in loc_text.lower() for t in ["india", "bangalore", "bengaluru", "hyderabad", "pune", "mumbai", "chennai"]) else loc_text,
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "description": container_text[:1000] if container_text else "",
                             "source": "Zoom Careers",

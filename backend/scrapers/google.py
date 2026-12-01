@@ -18,7 +18,7 @@ if backend_root not in sys.path:
 
 from pipeline import process_jobs_batch, PipelineMetrics
 
-URL = "https://www.google.com/about/careers/applications/jobs/results?location=India&target_level=INTERN_AND_APPRENTICE&target_level=EARLY&employment_type=INTERN&employment_type=FULL_TIME"
+URL = "https://www.google.com/about/careers/applications/jobs/results?location=India"
 BASE_CAREERS_URL = "https://www.google.com/about/careers/applications/"
 
 
@@ -90,7 +90,7 @@ def get_job_link(card: Any, h3_tag: Any = None) -> str:
 
 
 def scrape_google(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
-    """Scrapes Google early career/intern jobs in India and forwards to pipeline."""
+    """Scrapes Google software engineering jobs in India and forwards to pipeline."""
     if metrics is None:
         metrics = PipelineMetrics("Google")
 

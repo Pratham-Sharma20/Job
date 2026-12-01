@@ -25,7 +25,8 @@ def scrape_intuit(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
     urls = [
         "https://jobs.intuit.com/search-jobs/India",
         "https://jobs.intuit.com/search-jobs/software/India",
-        "https://jobs.intuit.com/search-jobs/intern/India",
+        "https://jobs.intuit.com/search-jobs/engineer/India",
+        "https://jobs.intuit.com/search-jobs/developer/India",
     ]
 
     seen_ids = set()
@@ -69,18 +70,13 @@ def scrape_intuit(metrics: Optional[PipelineMetrics] = None) -> PipelineMetrics:
 
                         full_link = href if href.startswith("http") else f"https://jobs.intuit.com{href}"
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "graduate", "entry level", "fresher", "associate"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"intuit-{job_id_part}",
                             "company": "Intuit",
                             "title": title,
                             "location": location,
                             "country": "India",
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": full_link,
                             "source": "Intuit Careers",
                         })

@@ -25,9 +25,10 @@ def scrape_snowflake(metrics: Optional[PipelineMetrics] = None) -> PipelineMetri
 
     queries = [
         "software",
-        "intern",
         "engineer",
         "developer",
+        "backend",
+        "frontend",
         "data",
         "cloud"
     ]
@@ -89,18 +90,13 @@ def scrape_snowflake(metrics: Optional[PipelineMetrics] = None) -> PipelineMetri
                                     loc_text = l
                                     break
 
-                        is_early_career = any(
-                            kw in title.lower()
-                            for kw in ["intern", "university", "graduate", "entry level", "fresher", "associate"]
-                        )
-
                         raw_jobs.append({
                             "job_id": f"snowflake-{job_id_part[:40]}",
                             "company": "Snowflake",
                             "title": title,
                             "location": loc_text,
                             "country": "India" if any(t in loc_text.lower() for t in ["india", "pune", "bangalore", "bengaluru", "hyderabad"]) else loc_text,
-                            "experience_text": "0-1 years" if is_early_career else "",
+                            "experience_text": "",
                             "apply_link": href,
                             "description": container_text[:1000] if container_text else "",
                             "source": "Snowflake Careers",
