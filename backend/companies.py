@@ -214,6 +214,91 @@ COMPANIES = {
             "ai engineer",
             "devops"
         ]
+    },
+    "MongoDB": {
+        "provider": "greenhouse",
+        "board": "mongodb",
+        "india_only": True,
+    },
+    "Postman": {
+        "provider": "workday",
+        "host": "https://postman.wd108.myworkdayjobs.com",
+        "tenant": "postman",
+        "site": "careers",
+        "search_queries": [
+            "software engineer",
+            "software developer",
+            "backend",
+            "frontend",
+            "full stack",
+            "platform",
+            "devops",
+            "India"
+        ]
+    },
+    "Samsung R&D": {
+        "provider": "workday",
+        "host": "https://sec.wd3.myworkdayjobs.com",
+        "tenant": "sec",
+        "site": "Samsung_Careers",
+        "search_queries": [
+            "software engineer India",
+            "software developer India",
+            "backend India",
+            "frontend India",
+            "android India",
+            "devops India",
+            "India"
+        ]
+    },
+    # LinkedIn Guest Jobs API targets (India)
+    "TCS": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["tata consultancy services", "tcs"],
+    },
+    "Infosys": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["infosys"],
+    },
+    "Wipro": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["wipro"],
+    },
+    "Accenture": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["accenture"],
+    },
+    "Capgemini": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["capgemini"],
+    },
+    "HCLTech": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["hcltech", "hcl technologies", "hcl"],
+    },
+    "LTIMindtree": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["ltimindtree", "l&t infotech", "mindtree"],
+    },
+    "Tech Mahindra": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["tech mahindra"],
+    },
+    "OYO": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["oyo"],
+    },
+    "NoBroker": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["nobroker"],
+    },
+    "MakeMyTrip": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["makemytrip"],
+    },
+    "Practo": {
+        "provider": "linkedin_guest",
+        "match_tokens": ["practo"],
     }
 }
 

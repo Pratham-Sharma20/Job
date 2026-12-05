@@ -10,11 +10,13 @@ from typing import List, Optional
 from db import jobs_collection
 from pipeline import process_single_job, process_jobs_batch, PipelineMetrics
 from filters import DEFAULT_SEARCH_QUERIES
+from notifier import send_grouped_telegram_digest
 from companies import COMPANIES
 from adapters.greenhouse import scrape_greenhouse_board
 from adapters.lever import scrape_lever_board
 from adapters.workday import scrape_workday_instance
 from adapters.kula import scrape_kula_board
+from adapters.linkedin_guest import scrape_linkedin_guest_company
 
 # Import custom scrapers
 from scrapers.flipkart import scrape_flipkart
@@ -63,6 +65,12 @@ from scrapers.ola import scrape_ola
 from scrapers.delhivery import scrape_delhivery
 from scrapers.licious import scrape_licious
 from scrapers.dream11 import scrape_dream11
+from scrapers.jpmorgan import scrape_jpmorgan
+from scrapers.goldman_sachs import scrape_goldman_sachs
+from scrapers.bloomberg import scrape_bloomberg
+from scrapers.nutanix import scrape_nutanix
+from scrapers.deloitte import scrape_deloitte
+from scrapers.cognizant import scrape_cognizant
 
 
 def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
@@ -172,10 +180,16 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         ("Delhivery", scrape_delhivery),
         ("Licious", scrape_licious),
         ("Dream11", scrape_dream11),
+        ("JPMorgan", scrape_jpmorgan),
+        ("Goldman Sachs", scrape_goldman_sachs),
+        ("Bloomberg", scrape_bloomberg),
+        ("Nutanix", scrape_nutanix),
+        ("Deloitte", scrape_deloitte),
+        ("Cognizant", scrape_cognizant),
     ]
 
     for name, scraper_fn in custom_scrapers:
-        m = PipelineMetrics(name)
+        m = PipelineMetrics(name, defer_notifications=True)
         try:
             scraper_fn(m)
         except Exception as e:
@@ -187,7 +201,7 @@ def run_all_scrapers() -> List[PipelineMetrics]:
     # 2. ATS Configured Companies (Greenhouse, Lever, Workday)
     for company, config in COMPANIES.items():
         provider = config.get("provider")
-        m = PipelineMetrics(f"{company} ({provider.capitalize()})")
+        m = PipelineMetrics(f"{company} ({provider.capitalize()})", defer_notifications=True)
 
         try:
             if provider == "greenhouse":
@@ -209,6 +223,13 @@ def run_all_scrapers() -> List[PipelineMetrics]:
                     country_facets=config.get("country_facets"),
                     facet_param=config.get("facet_param"),
                     applied_facets=config.get("applied_facets"),
+                    metrics=m
+                )
+            elif provider == "linkedin_guest":
+                scrape_linkedin_guest_company(
+                    company=company,
+                    match_tokens=config.get("match_tokens"),
+                    search_terms=config.get("search_terms"),
                     metrics=m
                 )
         except Exception as e:
@@ -234,6 +255,9 @@ def run_all_scrapers() -> List[PipelineMetrics]:
     print(f"{'TOTAL':<25} {'':<8} {total_fetched:>8} {total_qualified:>11} {total_new:>6}")
     print("=" * 75 + "\n")
     print(f"Total jobs stored in MongoDB: {jobs_collection.count_documents({})}")
+
+    all_new_jobs = [job for m in metrics_list for job in m.new_job_docs]
+    send_grouped_telegram_digest(all_new_jobs)
 
     return metrics_list
 

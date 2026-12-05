@@ -8,12 +8,14 @@ from db import jobs_collection
 from normalizer import normalize_job_dict
 from filters import evaluate_job
 from notifier import send_telegram_notification
+from company_domains import get_company_domain
 
 
 class PipelineMetrics:
     """Tracks metrics for an individual scraper run."""
-    def __init__(self, scraper_name: str):
+    def __init__(self, scraper_name: str, defer_notifications: bool = False):
         self.scraper_name = scraper_name
+        self.defer_notifications = defer_notifications
         self.started_at = datetime.now()
         self.finished_at: Optional[datetime] = None
         self.duration_seconds: float = 0.0
@@ -21,6 +23,7 @@ class PipelineMetrics:
         self.qualified: int = 0
         self.saved: int = 0
         self.new_jobs: int = 0
+        self.new_job_docs: List[Dict[str, Any]] = []
         self.rejection_reasons: Dict[str, int] = {}
         self.status: str = "PENDING"
         self.error_message: Optional[str] = None
@@ -34,10 +37,12 @@ class PipelineMetrics:
     def record_qualified(self):
         self.qualified += 1
 
-    def record_save(self, is_new: bool = False):
+    def record_save(self, is_new: bool = False, job_doc: Optional[Dict[str, Any]] = None):
         self.saved += 1
         if is_new:
             self.new_jobs += 1
+            if job_doc is not None:
+                self.new_job_docs.append(job_doc)
 
     def finish(self, status: str = "SUCCESS", error_message: Optional[str] = None):
         self.finished_at = datetime.now()
@@ -110,6 +115,7 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
     job_doc = {
         "job_id": normalized["job_id"],
         "company": normalized["company"],
+        "domain": get_company_domain(normalized["company"]),
         "brand": normalized.get("brand", ""),
         "title": normalized["title"],
         "track": eval_result["track"],
@@ -139,9 +145,9 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         is_new = (result.upserted_id is not None)
 
         if metrics:
-            metrics.record_save(is_new=is_new)
+            metrics.record_save(is_new=is_new, job_doc=job_doc)
 
-        if is_new:
+        if is_new and not (metrics and metrics.defer_notifications):
             send_telegram_notification(job_doc)
 
         return job_doc

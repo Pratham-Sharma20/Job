@@ -19,13 +19,21 @@ from scrapers.freshworks import scrape_freshworks
 from scrapers.swiggy import scrape_swiggy
 from scrapers.microsoft import scrape_microsoft
 from scrapers.paypal import scrape_paypal
+from scrapers.jpmorgan import scrape_jpmorgan
+from scrapers.goldman_sachs import scrape_goldman_sachs
+from scrapers.bloomberg import scrape_bloomberg
+from scrapers.nutanix import scrape_nutanix
+from scrapers.deloitte import scrape_deloitte
+from scrapers.cognizant import scrape_cognizant
+from adapters.linkedin_guest import scrape_linkedin_guest_company
+from companies import COMPANIES
 
 
 class TestScrapersFiltering(unittest.TestCase):
 
-    def test_all_47_scraper_modules_importable_with_scrape_fn(self):
+    def test_all_53_scraper_modules_importable_with_scrape_fn(self):
         scraper_files = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "scrapers", "*.py")))
-        self.assertEqual(len(scraper_files), 47, f"Expected 47 scrapers, found {len(scraper_files)}")
+        self.assertEqual(len(scraper_files), 53, f"Expected 53 scrapers, found {len(scraper_files)}")
 
         for path in scraper_files:
             mod_name = os.path.splitext(os.path.basename(path))[0]
@@ -244,6 +252,202 @@ class TestScrapersFiltering(unittest.TestCase):
         self.assertEqual(m.status, "SUCCESS")
         self.assertEqual(m.fetched, 3)
         self.assertEqual(m.qualified, 2)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.jpmorgan.requests.get")
+    def test_jpmorgan_scraper_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id9")
+        empty_resp = MagicMock(status_code=200)
+        empty_resp.json.return_value = {"items": [{"requisitionList": [], "TotalJobsCount": 0}]}
+        first_resp = MagicMock(status_code=200)
+        first_resp.json.return_value = {
+            "items": [{
+                "TotalJobsCount": 3,
+                "requisitionList": [
+                    {"Id": "jp1", "Title": "Lead Software Engineer - Java Full Stack, React", "PrimaryLocation": "Bengaluru, Karnataka, India", "PostedDate": "2026-12-01", "ShortDescriptionStr": ""},
+                    {"Id": "jp2", "Title": "Software Engineer II", "PrimaryLocation": "Hyderabad, Telangana, India", "PostedDate": "2026-12-01", "ShortDescriptionStr": ""},
+                    {"Id": "jp3", "Title": "Executive Director, Asia Corporate Tax", "PrimaryLocation": "Mumbai, Maharashtra, India", "PostedDate": "2026-12-01", "ShortDescriptionStr": ""},
+                ],
+            }]
+        }
+        mock_get.side_effect = [first_resp] + [empty_resp] * 20
+
+        m = scrape_jpmorgan()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 3)
+        self.assertEqual(m.qualified, 2)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.goldman_sachs.requests.post")
+    def test_goldman_sachs_scraper_filtering(self, mock_post, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id10")
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = {
+            "data": {
+                "roleSearch": {
+                    "totalCount": 3,
+                    "items": [
+                        {"roleId": "gs1", "jobTitle": "Software Engineer - Vice President", "corporateTitle": "Vice President", "locations": [{"city": "Bengaluru", "state": "Karnataka", "country": "India"}], "externalSource": {"sourceId": "1001"}},
+                        {"roleId": "gs2", "jobTitle": "Platform Engineer", "corporateTitle": "Associate", "locations": [{"city": "Hyderabad", "state": "Telangana", "country": "India"}], "externalSource": {"sourceId": "1002"}},
+                        {"roleId": "gs3", "jobTitle": "Investment Banking Analyst", "corporateTitle": "Analyst", "locations": [{"city": "Mumbai", "state": "Maharashtra", "country": "India"}], "externalSource": {"sourceId": "1003"}},
+                    ],
+                }
+            }
+        }
+        mock_post.return_value = mock_resp
+
+        m = scrape_goldman_sachs()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 3)
+        self.assertEqual(m.qualified, 1)  # Platform Engineer passes; "Vice President" is excluded as non-IC
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.bloomberg.requests.get")
+    def test_bloomberg_scraper_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id11")
+        html = """
+        <html><body>
+          <article class="article--result">
+            <a href="https://bloomberg.avature.net/careers/JobDetail/Senior-Software-Engineer/46001">Senior Software Engineer</a>
+            <div class="article__header__text__subtitle">Pune, India</div>
+          </article>
+          <article class="article--result">
+            <a href="https://bloomberg.avature.net/careers/JobDetail/Enterprise-Sales-Manager/46002">Enterprise Sales Manager</a>
+            <div class="article__header__text__subtitle">Mumbai, Maharashtra, India</div>
+          </article>
+          <article class="article--result">
+            <a href="https://bloomberg.avature.net/careers/JobDetail/Software-Engineer/46003">Software Engineer</a>
+            <div class="article__header__text__subtitle">New York, United States</div>
+          </article>
+        </body></html>
+        """
+        empty_html = "<html><body></body></html>"
+        first_resp = MagicMock(status_code=200, text=html)
+        empty_resp = MagicMock(status_code=200, text=empty_html)
+        mock_get.side_effect = [first_resp] + [empty_resp] * 10
+
+        m = scrape_bloomberg()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 3)
+        self.assertEqual(m.qualified, 1)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.nutanix.requests.get")
+    def test_nutanix_scraper_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id12")
+        xml_payload = """<?xml version="1.0" encoding="utf-8"?>
+        <source>
+          <job>
+            <requisitionid>ntx1</requisitionid>
+            <title>Staff Software Engineer - Distributed Systems</title>
+            <city>Bengaluru</city><state>Karnataka</state><country>India</country>
+            <url>https://careers.nutanix.com/en/jobs/1/staff-swe</url>
+            <experienceLevel>5+ years</experienceLevel>
+          </job>
+          <job>
+            <requisitionid>ntx2</requisitionid>
+            <title>Manager, Worldwide Support</title>
+            <city>Pune</city><state>Maharashtra</state><country>India</country>
+            <url>https://careers.nutanix.com/en/jobs/2/manager</url>
+          </job>
+          <job>
+            <requisitionid>ntx3</requisitionid>
+            <title>Software Engineer</title>
+            <city>San Jose</city><state>CA</state><country>United States</country>
+            <url>https://careers.nutanix.com/en/jobs/3/us-swe</url>
+          </job>
+        </source>
+        """
+        mock_get.return_value = MagicMock(status_code=200, text=xml_payload)
+
+        m = scrape_nutanix()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 3)
+        self.assertEqual(m.qualified, 1)
+
+    def test_new_ats_companies_configured(self):
+        expected = [
+            "MongoDB", "Postman", "Samsung R&D",
+            "TCS", "Infosys", "Wipro", "Accenture", "Capgemini",
+            "HCLTech", "LTIMindtree", "Tech Mahindra",
+            "OYO", "NoBroker", "MakeMyTrip", "Practo",
+        ]
+        for company in expected:
+            self.assertIn(company, COMPANIES)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.deloitte.requests.get")
+    def test_deloitte_scraper_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id13")
+        html = """
+        <html><body>
+          <article class="article--result">
+            <a href="https://apply.deloitte.com/en_US/careers/JobDetail/Software-Engineer/1001">Software Engineer - Java</a>
+            <div class="article__header__text__subtitle">Bengaluru, India</div>
+          </article>
+          <article class="article--result">
+            <a href="https://apply.deloitte.com/en_US/careers/JobDetail/Tax-Consultant/1002">Tax Consultant</a>
+            <div class="article__header__text__subtitle">Mumbai, India</div>
+          </article>
+        </body></html>
+        """
+        mock_get.return_value = MagicMock(status_code=200, text=html)
+        m = scrape_deloitte()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 2)
+        self.assertEqual(m.qualified, 1)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("scrapers.cognizant.requests.get")
+    def test_cognizant_scraper_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id14")
+        html = """
+        <html><body>
+          <ul>
+            <li><a href="/india-en/jobs/001/full-stack-developer/">Full Stack Developer</a> | Chennai, Tamil Nadu, India</li>
+            <li><a href="/india-en/jobs/002/hr-executive/">HR Executive</a> | Pune, Maharashtra, India</li>
+          </ul>
+        </body></html>
+        """
+        empty_html = "<html><body></body></html>"
+        mock_get.side_effect = [MagicMock(status_code=200, text=html)] + [MagicMock(status_code=200, text=empty_html)] * 25
+        m = scrape_cognizant()
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 2)
+        self.assertEqual(m.qualified, 1)
+
+    @patch("pipeline.jobs_collection")
+    @patch("pipeline.send_telegram_notification")
+    @patch("adapters.linkedin_guest.requests.get")
+    def test_linkedin_guest_adapter_filtering(self, mock_get, mock_notify, mock_db):
+        mock_db.update_one.return_value = MagicMock(upserted_id="id15")
+        html = """
+        <ul>
+          <li>
+            <h3 class="base-search-card__title">Senior Software Engineer</h3>
+            <h4 class="base-search-card__subtitle">Wipro</h4>
+            <span class="job-search-card__location">Bengaluru, Karnataka, India</span>
+            <a class="base-card__full-link" href="https://in.linkedin.com/jobs/view/swe-12345">Apply</a>
+          </li>
+          <li>
+            <h3 class="base-search-card__title">Business Development Manager</h3>
+            <h4 class="base-search-card__subtitle">Wipro</h4>
+            <span class="job-search-card__location">Mumbai, India</span>
+            <a class="base-card__full-link" href="https://in.linkedin.com/jobs/view/bdm-67890">Apply</a>
+          </li>
+        </ul>
+        """
+        mock_get.side_effect = [MagicMock(status_code=200, text=html)] + [MagicMock(status_code=200, text="")] * 20
+        m = scrape_linkedin_guest_company("Wipro", match_tokens=["wipro"], search_terms=["software engineer"])
+        self.assertEqual(m.status, "SUCCESS")
+        self.assertEqual(m.fetched, 2)
+        self.assertEqual(m.qualified, 1)
 
 
 if __name__ == "__main__":
