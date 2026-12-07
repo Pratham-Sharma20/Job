@@ -251,39 +251,19 @@ COMPANIES = {
             "India"
         ]
     },
-    # LinkedIn Guest Jobs API targets (India)
-    "TCS": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["tata consultancy services", "tcs"],
-    },
-    "Infosys": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["infosys"],
-    },
+    # SAP SuccessFactors portals (Active & Verified)
     "Wipro": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["wipro"],
-    },
-    "Accenture": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["accenture"],
-    },
-    "Capgemini": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["capgemini"],
+        "provider": "successfactors",
+        "host": "https://careers.wipro.com",
+        "location": "India",
     },
     "HCLTech": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["hcltech", "hcl technologies", "hcl"],
+        "provider": "successfactors",
+        "host": "https://careers.hcltech.com",
+        "location": "",
+        "facet_filters": {"custCountryRegion": ["India"]},
     },
-    "LTIMindtree": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["ltimindtree", "l&t infotech", "mindtree"],
-    },
-    "Tech Mahindra": {
-        "provider": "linkedin_guest",
-        "match_tokens": ["tech mahindra"],
-    },
+    # LinkedIn Guest Jobs API targets (India)
     "OYO": {
         "provider": "linkedin_guest",
         "match_tokens": ["oyo"],

@@ -20,3 +20,36 @@ client = MongoClient(MONGO_URI)
 db = client["job_scraper_db"]
 
 jobs_collection = db["jobs"]
+workday_companies_collection = db["workday_companies"]
+scraper_runs_collection = db["scraper_runs"]
+scheduler_locks_collection = db["scheduler_locks"]
+
+
+def _deduplicate_collection(collection, key_fields) -> int:
+    """Removes duplicate documents for `key_fields`, keeping the newest _id."""
+    group_id = {field: f"${field}" for field in key_fields}
+    pipeline = [
+        {"$sort": {"_id": -1}},
+        {"$group": {"_id": group_id, "ids": {"$push": "$_id"}, "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
+    ]
+    removed = 0
+    for doc in collection.aggregate(pipeline):
+        duplicate_ids = doc["ids"][1:]
+        if duplicate_ids:
+            res = collection.delete_many({"_id": {"$in": duplicate_ids}})
+            removed += res.deleted_count
+    return removed
+
+
+def ensure_indexes() -> None:
+    """Deduplicates existing records if needed and creates required MongoDB indexes."""
+    _deduplicate_collection(jobs_collection, ["company", "job_id"])
+    _deduplicate_collection(workday_companies_collection, ["career_url"])
+    _deduplicate_collection(scheduler_locks_collection, ["task"])
+
+    jobs_collection.create_index([("company", 1), ("job_id", 1)], unique=True)
+    jobs_collection.create_index([("company", 1), ("last_seen_run_id", 1)])
+    workday_companies_collection.create_index([("career_url", 1)], unique=True)
+    scraper_runs_collection.create_index([("source", 1), ("company", 1), ("started_at", -1)])
+    scheduler_locks_collection.create_index([("task", 1)], unique=True)

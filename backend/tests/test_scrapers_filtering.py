@@ -26,14 +26,16 @@ from scrapers.nutanix import scrape_nutanix
 from scrapers.deloitte import scrape_deloitte
 from scrapers.cognizant import scrape_cognizant
 from adapters.linkedin_guest import scrape_linkedin_guest_company
+from adapters.successfactors import scrape_successfactors_site
+from company_domains import COMPANY_DOMAINS
 from companies import COMPANIES
 
 
 class TestScrapersFiltering(unittest.TestCase):
 
-    def test_all_53_scraper_modules_importable_with_scrape_fn(self):
+    def test_all_scraper_modules_importable_with_scrape_fn(self):
         scraper_files = sorted(glob.glob(os.path.join(os.path.dirname(__file__), "..", "scrapers", "*.py")))
-        self.assertEqual(len(scraper_files), 53, f"Expected 53 scrapers, found {len(scraper_files)}")
+        self.assertEqual(len(scraper_files), 59, f"Expected 59 scrapers, found {len(scraper_files)}")
 
         for path in scraper_files:
             mod_name = os.path.splitext(os.path.basename(path))[0]
@@ -372,12 +374,25 @@ class TestScrapersFiltering(unittest.TestCase):
     def test_new_ats_companies_configured(self):
         expected = [
             "MongoDB", "Postman", "Samsung R&D",
-            "TCS", "Infosys", "Wipro", "Accenture", "Capgemini",
-            "HCLTech", "LTIMindtree", "Tech Mahindra",
+            "Wipro", "HCLTech",
             "OYO", "NoBroker", "MakeMyTrip", "Practo",
         ]
         for company in expected:
             self.assertIn(company, COMPANIES)
+
+    def test_enterprise_it_consulting_no_linkedin_guest(self):
+        enterprise_companies = COMPANY_DOMAINS["Enterprise IT & Consulting"]
+        self.assertEqual(len(enterprise_companies), 10)
+        for company in enterprise_companies:
+            cfg = COMPANIES.get(company)
+            if cfg:
+                self.assertNotEqual(
+                    cfg.get("provider"),
+                    "linkedin_guest",
+                    f"{company} must not use linkedin_guest",
+                )
+        self.assertEqual(COMPANIES["Wipro"]["provider"], "successfactors")
+        self.assertEqual(COMPANIES["HCLTech"]["provider"], "successfactors")
 
     @patch("pipeline.jobs_collection")
     @patch("pipeline.send_telegram_notification")

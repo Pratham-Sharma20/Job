@@ -1,13 +1,18 @@
 import os
 from flask import Flask, jsonify
 from flask_cors import CORS
-from db import jobs_collection
+from db import ensure_indexes, jobs_collection
 from pymongo.errors import PyMongoError
 from scheduler import start_scheduler_thread, run_scrapers
 import threading
 
 app = Flask(__name__)
 CORS(app)
+
+try:
+    ensure_indexes()
+except Exception as exc:
+    print(f"Warning: could not initialize MongoDB indexes on startup: {exc}")
 
 start_scheduler_thread()
 

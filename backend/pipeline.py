@@ -2,7 +2,7 @@
 Central Pipeline for processing, filtering, deduplicating, saving, and alerting on scraped jobs.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from db import jobs_collection
 from normalizer import normalize_job_dict
@@ -78,7 +78,13 @@ class PipelineMetrics:
             )
 
 
-def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetrics] = None) -> Optional[Dict[str, Any]]:
+def process_single_job(
+    raw_job: Dict[str, Any],
+    metrics: Optional[PipelineMetrics] = None,
+    target_countries: Optional[List[str]] = None,
+    geography_mode: Optional[str] = None,
+    include_unknown_locations: bool = False,
+) -> Optional[Dict[str, Any]]:
     """
     Normalizes, filters, deduplicates, and saves a single job dictionary.
     Returns the saved job dict if qualified and saved, else None.
@@ -100,7 +106,11 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         country=normalized["country"],
         min_exp=normalized["min_exp"],
         max_exp=normalized["max_exp"],
-        experience_text=normalized["experience_text"]
+        experience_text=normalized["experience_text"],
+        target_countries=target_countries,
+        geography_mode=geography_mode,
+        include_unknown_locations=include_unknown_locations,
+        prevalidated_track=normalized.get("prevalidated_track"),
     )
 
     if not eval_result["valid"]:
@@ -112,6 +122,7 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         metrics.record_qualified()
 
     # Prepare document for database
+    now_utc = datetime.now(timezone.utc)
     job_doc = {
         "job_id": normalized["job_id"],
         "company": normalized["company"],
@@ -121,7 +132,7 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         "track": eval_result["track"],
         "filter_reason": eval_result["reason"],
         "location": normalized["location"],
-        "country": normalized["country"] or "India",
+        "country": normalized["country"] or ("Unknown" if geography_mode in ("GLOBAL", "GLOBAL_WITH_UNKNOWN") else "India"),
         "experience_text": normalized["experience_text"],
         "min_exp": normalized["min_exp"],
         "max_exp": normalized["max_exp"],
@@ -132,13 +143,39 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         "scraped_at": datetime.now().isoformat(timespec="seconds"),
     }
 
+    for opt_key in (
+        "work_site",
+        "employment_type",
+        "profession",
+        "discipline",
+        "role_tier",
+        "experience_level",
+        "experience_source",
+        "experience_confidence",
+        "ats_tenant",
+        "ats_career_site",
+        "source_job_url",
+        "last_seen_run_id",
+    ):
+        if opt_key in normalized:
+            job_doc[opt_key] = normalized[opt_key]
+
     try:
+        set_fields = {
+            **job_doc,
+            "last_seen_at": now_utc,
+            "status": "ACTIVE",
+            "missed_complete_runs": 0,
+        }
         result = jobs_collection.update_one(
             {
                 "company": job_doc["company"],
                 "job_id": job_doc["job_id"]
             },
-            {"$set": job_doc},
+            {
+                "$set": set_fields,
+                "$setOnInsert": {"first_seen_at": now_utc},
+            },
             upsert=True
         )
 
@@ -159,11 +196,15 @@ def process_single_job(raw_job: Dict[str, Any], metrics: Optional[PipelineMetric
         return None
 
 
-def process_jobs_batch(raw_jobs: List[Dict[str, Any]], metrics: Optional[PipelineMetrics] = None) -> List[Dict[str, Any]]:
+def process_jobs_batch(
+    raw_jobs: List[Dict[str, Any]],
+    metrics: Optional[PipelineMetrics] = None,
+    target_countries: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
     """Processes a batch of raw jobs through the central pipeline."""
     saved_jobs = []
     for raw in raw_jobs:
-        saved = process_single_job(raw, metrics)
+        saved = process_single_job(raw, metrics, target_countries=target_countries)
         if saved:
             saved_jobs.append(saved)
     return saved_jobs

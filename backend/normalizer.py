@@ -90,13 +90,21 @@ def normalize_job_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
     if (min_exp is None and max_exp is None) and exp_text:
         min_exp, max_exp = parse_experience_string(exp_text)
 
-    # Infer country if location clearly specifies India
+    # Infer country if location clearly specifies India or a known canonical country
     if not country:
         from filters import is_india_location
         if is_india_location(location):
             country = "India"
+        elif location:
+            try:
+                from scrapers.workday.processors.location_normalizer import normalize_location
+                loc_parsed = normalize_location(location)
+                if loc_parsed.get("country"):
+                    country = str(loc_parsed["country"])
+            except ImportError:
+                pass
 
-    return {
+    normalized = {
         "job_id": job_id,
         "company": company,
         "brand": brand,
@@ -111,3 +119,24 @@ def normalize_job_dict(raw: Dict[str, Any]) -> Dict[str, Any]:
         "description": description,
         "source": source,
     }
+
+    # Optional Workday / extended metadata fields (non-breaking for legacy scrapers)
+    for opt_key in (
+        "work_site",
+        "employment_type",
+        "profession",
+        "discipline",
+        "role_tier",
+        "experience_level",
+        "experience_source",
+        "experience_confidence",
+        "ats_tenant",
+        "ats_career_site",
+        "source_job_url",
+        "prevalidated_track",
+        "last_seen_run_id",
+    ):
+        if opt_key in raw and raw[opt_key] is not None:
+            normalized[opt_key] = raw[opt_key]
+
+    return normalized

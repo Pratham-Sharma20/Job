@@ -129,6 +129,63 @@ def is_india_location(location: str = "", country: str = "") -> bool:
     return any(token in loc_norm for token in INDIA_TOKENS)
 
 
+def is_location_in_target_countries(
+    location: str = "",
+    country: str = "",
+    target_countries: Optional[List[str]] = None,
+    geography_mode: Optional[str] = None,
+    include_unknown_locations: bool = False,
+) -> bool:
+    """
+    Verifies whether a job posting matches the allowed geographic scope.
+    Supported geography_mode values:
+      - "INDIA" (default): India only so existing custom and ATS scrapers remain unchanged.
+      - "SELECTED": Explicit target_countries list.
+      - "GLOBAL": All recognized countries (excludes unknown/unclassified locations).
+      - "GLOBAL_WITH_UNKNOWN": All recognized countries plus unknown/unclassified locations.
+    """
+    mode = (geography_mode or "").strip().upper()
+    if not mode:
+        if target_countries is None:
+            mode = "INDIA"
+        elif "*" in target_countries:
+            mode = "GLOBAL_WITH_UNKNOWN" if include_unknown_locations else "GLOBAL"
+        else:
+            mode = "SELECTED"
+
+    if mode == "GLOBAL_WITH_UNKNOWN":
+        return True
+
+    if mode == "INDIA":
+        return is_india_location(location, country)
+
+    # Extract recognized countries from country field and/or location string
+    recognized_countries: List[str] = []
+    if country and str(country).strip():
+        recognized_countries.append(str(country).strip())
+    if is_india_location(location, country) and "India" not in recognized_countries:
+        recognized_countries.append("India")
+
+    try:
+        from scrapers.workday.processors.location_normalizer import normalize_location
+        loc_parsed = normalize_location(location)
+        for c in loc_parsed.get("countries") or []:
+            if c not in recognized_countries:
+                recognized_countries.append(c)
+    except ImportError:
+        pass
+
+    if mode == "GLOBAL":
+        return bool(recognized_countries) or include_unknown_locations
+
+    # mode == "SELECTED"
+    allowed = target_countries if target_countries is not None else ["India"]
+    allowed_lower = {c.strip().lower() for c in allowed if c and c.strip()}
+    if any(c.lower() in allowed_lower for c in recognized_countries):
+        return True
+    return include_unknown_locations and not recognized_countries
+
+
 def is_excluded_non_engineering_role(title: str) -> bool:
     """Returns True if the title is explicitly a management or non-engineering business role."""
     norm = normalize_title(title)
@@ -163,11 +220,15 @@ def evaluate_job(
     min_exp: Optional[float] = None,
     max_exp: Optional[float] = None,
     experience_text: str = "",
+    target_countries: Optional[List[str]] = None,
+    geography_mode: Optional[str] = None,
+    include_unknown_locations: bool = False,
+    prevalidated_track: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Central qualification function for Software Engineering and related technical roles in India.
-    Filters strictly by geography and normalized job title; experience requirements are
-    never used to exclude a matching role.
+    Central qualification function for Software Engineering and related technical roles.
+    Filters by configured geography_mode / target_countries (defaulting to India-only)
+    and normalized job title; experience requirements are never used to exclude a matching role.
 
     Returns a dict with:
         valid: bool
@@ -175,14 +236,27 @@ def evaluate_job(
         reason: str (diagnostic code)
     """
     # 1. Geographic Gate
-    if not is_india_location(location, country):
-        return {"valid": False, "track": None, "reason": "non_india"}
+    if not is_location_in_target_countries(
+        location,
+        country,
+        target_countries=target_countries,
+        geography_mode=geography_mode,
+        include_unknown_locations=include_unknown_locations,
+    ):
+        is_default_india = (geography_mode is None or geography_mode.upper() == "INDIA") and (
+            target_countries is None or target_countries == ["India"]
+        )
+        reason = "non_india" if is_default_india else "non_target_country"
+        return {"valid": False, "track": None, "reason": reason}
 
     # 2. Non-Engineering / Management Exclusion Gate
     if is_excluded_non_engineering_role(title):
         return {"valid": False, "track": None, "reason": "non_technical"}
 
-    # 3. Title-Based Technical Track Gate
+    # 3. Title-Based Technical Track Gate (supports pre-validated Workday categories)
+    if prevalidated_track:
+        return {"valid": True, "track": prevalidated_track, "reason": "valid_title"}
+
     track = get_technical_track(title)
     if not track:
         return {"valid": False, "track": None, "reason": "non_technical"}

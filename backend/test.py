@@ -7,16 +7,18 @@ through the centralized pipeline and filtering engine.
 import requests
 from urllib.parse import quote_plus
 from typing import List, Optional
-from db import jobs_collection
+from db import ensure_indexes, jobs_collection
 from pipeline import process_single_job, process_jobs_batch, PipelineMetrics
 from filters import DEFAULT_SEARCH_QUERIES
 from notifier import send_grouped_telegram_digest
 from companies import COMPANIES
 from adapters.greenhouse import scrape_greenhouse_board
 from adapters.lever import scrape_lever_board
-from adapters.workday import scrape_workday_instance
 from adapters.kula import scrape_kula_board
 from adapters.linkedin_guest import scrape_linkedin_guest_company
+from adapters.successfactors import scrape_successfactors_site
+from scrapers.workday.index import run_workday_scrapers
+from scrapers.workday.registry import load_active_workday_companies
 
 # Import custom scrapers
 from scrapers.flipkart import scrape_flipkart
@@ -49,7 +51,6 @@ from scrapers.apple import scrape_apple
 from scrapers.google import scrape_google
 from scrapers.microsoft import scrape_microsoft
 from scrapers.chargebee import scrape_chargebee
-from scrapers.intel import scrape_intel
 from scrapers.jupiter import scrape_jupiter
 from scrapers.jar import scrape_jar
 from scrapers.navi import scrape_navi
@@ -71,6 +72,12 @@ from scrapers.bloomberg import scrape_bloomberg
 from scrapers.nutanix import scrape_nutanix
 from scrapers.deloitte import scrape_deloitte
 from scrapers.cognizant import scrape_cognizant
+from scrapers.tcs import scrape_tcs
+from scrapers.infosys import scrape_infosys
+from scrapers.accenture import scrape_accenture
+from scrapers.capgemini import scrape_capgemini
+from scrapers.ltimindtree import scrape_ltimindtree
+from scrapers.tech_mahindra import scrape_tech_mahindra
 
 
 def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
@@ -125,6 +132,7 @@ def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
 
 def run_all_scrapers() -> List[PipelineMetrics]:
     """Runs all configured ATS adapters and custom company scrapers with failure isolation."""
+    ensure_indexes()
     metrics_list: List[PipelineMetrics] = []
 
     print("\n" + "=" * 70)
@@ -164,7 +172,6 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         ("Google", scrape_google),
         ("Microsoft", scrape_microsoft),
         ("Chargebee", scrape_chargebee),
-        ("Intel", scrape_intel),
         ("Jupiter", scrape_jupiter),
         ("Jar", scrape_jar),
         ("Navi", scrape_navi),
@@ -186,6 +193,12 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         ("Nutanix", scrape_nutanix),
         ("Deloitte", scrape_deloitte),
         ("Cognizant", scrape_cognizant),
+        ("TCS", scrape_tcs),
+        ("Infosys", scrape_infosys),
+        ("Accenture", scrape_accenture),
+        ("Capgemini", scrape_capgemini),
+        ("LTIMindtree", scrape_ltimindtree),
+        ("Tech Mahindra", scrape_tech_mahindra),
     ]
 
     for name, scraper_fn in custom_scrapers:
@@ -198,9 +211,12 @@ def run_all_scrapers() -> List[PipelineMetrics]:
         metrics_list.append(m)
         print(m.summary_line())
 
-    # 2. ATS Configured Companies (Greenhouse, Lever, Workday)
+    # 2. ATS Configured Companies (Greenhouse, Lever, Kula, SuccessFactors, LinkedIn Guest)
+    # Workday portals are executed via the Universal Workday Registry below.
     for company, config in COMPANIES.items():
         provider = config.get("provider")
+        if provider == "workday":
+            continue
         m = PipelineMetrics(f"{company} ({provider.capitalize()})", defer_notifications=True)
 
         try:
@@ -213,17 +229,14 @@ def run_all_scrapers() -> List[PipelineMetrics]:
                 scrape_lever_board(company, config["board"], m)
             elif provider == "kula":
                 scrape_kula_board(company, config["board"], m)
-            elif provider == "workday":
-                scrape_workday_instance(
+            elif provider == "successfactors":
+                scrape_successfactors_site(
                     company=company,
                     host=config["host"],
-                    tenant=config["tenant"],
-                    site=config["site"],
+                    location=config.get("location", "India"),
+                    facet_filters=config.get("facet_filters"),
                     search_queries=config.get("search_queries"),
-                    country_facets=config.get("country_facets"),
-                    facet_param=config.get("facet_param"),
-                    applied_facets=config.get("applied_facets"),
-                    metrics=m
+                    metrics=m,
                 )
             elif provider == "linkedin_guest":
                 scrape_linkedin_guest_company(
@@ -238,6 +251,13 @@ def run_all_scrapers() -> List[PipelineMetrics]:
 
         metrics_list.append(m)
         print(m.summary_line())
+
+    # 3. Universal Workday Registry Scrapers
+    workday_companies = load_active_workday_companies()
+    workday_metrics = run_workday_scrapers(workday_companies)
+    for wm in workday_metrics:
+        metrics_list.append(wm)
+        print(wm.summary_line())
 
     # Execution Report Summary Table
     print("\n" + "=" * 75)
