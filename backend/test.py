@@ -4,13 +4,15 @@ Executes ATS adapters (Greenhouse, Lever, Workday) and custom company scrapers
 through the centralized pipeline and filtering engine.
 """
 
+import uuid
 import requests
 from urllib.parse import quote_plus
 from typing import List, Optional
 from db import ensure_indexes, jobs_collection
 from pipeline import process_single_job, process_jobs_batch, PipelineMetrics
 from filters import DEFAULT_SEARCH_QUERIES
-from notifier import send_grouped_telegram_digest
+from coordinator import create_run_record, finalize_run_record
+from outbox import enqueue_digest_event, process_outbox_batch
 from companies import COMPANIES
 from adapters.greenhouse import scrape_greenhouse_board
 from adapters.lever import scrape_lever_board
@@ -130,9 +132,16 @@ def scrape_amazon(metrics: Optional[PipelineMetrics] = None):
     return metrics
 
 
-def run_all_scrapers() -> List[PipelineMetrics]:
+def run_all_scrapers(
+    run_id: Optional[str] = None,
+    trigger: str = "CLI",
+    manage_run_record: bool = True,
+) -> List[PipelineMetrics]:
     """Runs all configured ATS adapters and custom company scrapers with failure isolation."""
     ensure_indexes()
+    active_run_id = run_id or f"full-{uuid.uuid4().hex[:12]}"
+    if manage_run_record:
+        create_run_record(active_run_id, run_type="FULL", trigger=trigger)
     metrics_list: List[PipelineMetrics] = []
 
     print("\n" + "=" * 70)
@@ -277,7 +286,14 @@ def run_all_scrapers() -> List[PipelineMetrics]:
     print(f"Total jobs stored in MongoDB: {jobs_collection.count_documents({})}")
 
     all_new_jobs = [job for m in metrics_list for job in m.new_job_docs]
-    send_grouped_telegram_digest(all_new_jobs)
+    try:
+        enqueue_digest_event(active_run_id, all_new_jobs)
+        process_outbox_batch(max_events=10, worker_id=active_run_id)
+    except Exception as outbox_err:
+        print(f"Warning: notification outbox processing failed: {outbox_err}")
+
+    if manage_run_record:
+        finalize_run_record(active_run_id, metrics_list)
 
     return metrics_list
 

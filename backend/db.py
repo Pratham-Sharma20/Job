@@ -23,6 +23,7 @@ jobs_collection = db["jobs"]
 workday_companies_collection = db["workday_companies"]
 scraper_runs_collection = db["scraper_runs"]
 scheduler_locks_collection = db["scheduler_locks"]
+notification_outbox_collection = db["notification_outbox"]
 
 
 def _deduplicate_collection(collection, key_fields) -> int:
@@ -50,6 +51,11 @@ def ensure_indexes() -> None:
 
     jobs_collection.create_index([("company", 1), ("job_id", 1)], unique=True)
     jobs_collection.create_index([("company", 1), ("last_seen_run_id", 1)])
+    jobs_collection.create_index([("status", 1), ("last_seen_at", -1)])
     workday_companies_collection.create_index([("career_url", 1)], unique=True)
+    scraper_runs_collection.create_index([("run_id", 1)])
     scraper_runs_collection.create_index([("source", 1), ("company", 1), ("started_at", -1)])
     scheduler_locks_collection.create_index([("task", 1)], unique=True)
+    notification_outbox_collection.create_index([("event_id", 1)], unique=True)
+    notification_outbox_collection.create_index([("status", 1), ("next_retry_at", 1)])
+    notification_outbox_collection.create_index([("locked_until", 1)])

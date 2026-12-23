@@ -1,70 +1,83 @@
 """
-Scheduler for automated periodic job scraping.
-Executes master scraping runner with per-scraper failure isolation and health metric logging.
+Scheduler for automated periodic job scraping and outbox retries.
+Uses shared MongoDB lease locks via coordinator.py.
 """
 
-import schedule
-import time
 import logging
-from test import run_all_scrapers
-from db import ensure_indexes, workday_companies_collection
-from notifier import send_grouped_telegram_digest
+import time
+import schedule
+
+from coordinator import (
+    acquire_run_locks,
+    create_run_record,
+    finalize_run_record,
+    prepare_run_environment,
+    release_run_locks,
+)
+from db import workday_companies_collection
+from outbox import enqueue_digest_event, process_outbox_batch
 from scrapers.workday.discovery.validator import validate_company
 from scrapers.workday.index import run_workday_scrapers
-from scrapers.workday.locks import acquire_execution_lock, release_execution_lock
 from scrapers.workday.registry import load_active_workday_companies
+from test import run_all_scrapers
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 
-def run_scrapers():
-    """Runs all scrapers with shared Workday execution lock and error isolation."""
-    full_lock = acquire_execution_lock("full_scraper")
-    if not full_lock:
-        logging.warning("Skipping scheduled full scrape: previous full_scraper run is still active or lock unavailable.")
-        return
+def run_scrapers(trigger: str = "LOCAL_SCHEDULER"):
+    """Runs all scrapers with shared execution locks, run lifecycle, and error isolation."""
+    lock_ctx = acquire_run_locks("FULL")
+    if not lock_ctx:
+        logging.warning("Skipping scheduled full scrape: active lock held or unavailable.")
+        return None
 
-    wd_lock = acquire_execution_lock("workday_scraper")
-    if not wd_lock:
-        release_execution_lock("full_scraper", full_lock)
-        logging.warning("Skipping scheduled full scrape: workday_scraper lock is held by an active run.")
-        return
-
-    logging.info("Starting scheduled scrape run (full_lock=%s, wd_lock=%s)...", full_lock, wd_lock)
+    run_id = lock_ctx["run_id"]
+    locks = lock_ctx["locks"]
+    logging.info("Starting scheduled scrape run (run_id=%s)...", run_id)
+    create_run_record(run_id, run_type="FULL", trigger=trigger)
     try:
-        ensure_indexes()
-        metrics = run_all_scrapers()
+        prepare_run_environment()
+        metrics = run_all_scrapers(run_id=run_id, trigger=trigger, manage_run_record=False)
+        finalize_run_record(run_id, metrics)
         successful = sum(1 for m in metrics if m.status == "SUCCESS")
-        total = len(metrics)
         new_jobs = sum(m.new_jobs for m in metrics)
-        logging.info(f"Scheduled run completed: {successful}/{total} scrapers successful, {new_jobs} new jobs discovered.")
+        logging.info(f"Scheduled run completed: {successful}/{len(metrics)} scrapers successful, {new_jobs} new jobs.")
+        return metrics
     except Exception as e:
+        finalize_run_record(run_id, status_override="FAILED", error_summary=str(e))
         logging.error(f"Fatal error during scheduled run: {e}", exc_info=True)
+        return None
     finally:
-        release_execution_lock("workday_scraper", wd_lock)
-        release_execution_lock("full_scraper", full_lock)
+        release_run_locks(run_id, locks)
 
 
-def run_workday_only():
-    """Runs the 12-hour Workday refresh with shared Workday lock and sends grouped Telegram alerts."""
-    wd_lock = acquire_execution_lock("workday_scraper")
-    if not wd_lock:
+def run_workday_only(trigger: str = "LOCAL_SCHEDULER"):
+    """Runs the 12-hour Workday refresh with shared Workday lock and durable outbox alerts."""
+    lock_ctx = acquire_run_locks("WORKDAY_ONLY")
+    if not lock_ctx:
         logging.warning("Skipping scheduled Workday refresh: workday_scraper lock is held or unavailable.")
-        return
+        return None
 
-    logging.info("Starting scheduled Workday refresh (wd_lock=%s)...", wd_lock)
+    run_id = lock_ctx["run_id"]
+    locks = lock_ctx["locks"]
+    logging.info("Starting scheduled Workday refresh (run_id=%s)...", run_id)
+    create_run_record(run_id, run_type="WORKDAY_ONLY", trigger=trigger)
     try:
-        ensure_indexes()
+        prepare_run_environment()
         companies = load_active_workday_companies()
         metrics = run_workday_scrapers(companies)
         all_new_jobs = [job for m in metrics for job in m.new_job_docs]
-        if all_new_jobs:
-            send_grouped_telegram_digest(all_new_jobs)
+        enqueue_digest_event(run_id, all_new_jobs)
+        process_outbox_batch(max_events=10, worker_id=run_id)
+        finalize_run_record(run_id, metrics)
         logging.info(f"Workday refresh completed: {len(metrics)} companies, {len(all_new_jobs)} new jobs.")
+        return metrics
     except Exception as e:
+        finalize_run_record(run_id, status_override="FAILED", error_summary=str(e))
         logging.error(f"Error during Workday refresh: {e}", exc_info=True)
+        return None
     finally:
-        release_execution_lock("workday_scraper", wd_lock)
+        release_run_locks(run_id, locks)
 
 
 def verify_pending_workday_companies():
@@ -78,10 +91,21 @@ def verify_pending_workday_companies():
         logging.error(f"Error verifying pending Workday companies: {e}", exc_info=True)
 
 
-# Schedule daily full scrape at 07:00 AM, evening Workday refresh at 19:00, and daily verification at 06:30
+def flush_notification_outbox():
+    """Processes any pending or retryable Telegram notification outbox events."""
+    try:
+        stats = process_outbox_batch(max_events=20)
+        if stats["processed"] > 0:
+            logging.info("Outbox flush stats: %s", stats)
+    except Exception as e:
+        logging.error(f"Error flushing notification outbox: {e}", exc_info=True)
+
+
+# Schedule times (UTC when SCHEDULER_TIMEZONE=UTC)
 schedule.every().day.at("06:30").do(verify_pending_workday_companies)
 schedule.every().day.at("07:00").do(run_scrapers)
 schedule.every().day.at("19:00").do(run_workday_only)
+schedule.every(5).minutes.do(flush_notification_outbox)
 
 
 def run_scheduler():
@@ -98,5 +122,4 @@ def start_scheduler_thread():
 
 
 if __name__ == "__main__":
-    # If run directly as a script
     run_scheduler()
