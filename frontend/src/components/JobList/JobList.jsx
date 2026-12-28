@@ -34,7 +34,7 @@ function JobList({ jobs, loading, loadingMessage, error, onRetry }) {
   return (
     <section className="jobs-grid">
       {jobs.map((job, index) => (
-        <JobCard key={job._id || job.job_id || index} job={job} />
+        <JobCard key={job._id || job.company + ":" + (job.job_id || index)} job={job} />
       ))}
     </section>
   );

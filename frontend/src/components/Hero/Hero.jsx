@@ -9,6 +9,7 @@ function Hero({ search, setSearch }) {
       <div className="search-container">
         <input
           type="text"
+          maxLength={120}
           placeholder="Search by company, role, location..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}

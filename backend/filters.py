@@ -113,6 +113,24 @@ INDIA_TOKENS = [
 ]
 
 
+_INDIA_LOCATION = re.compile(r"\b(?:" + "|".join(map(re.escape, INDIA_TOKENS)) + r")\b")
+
+
+def classify_career_stage(title, employment_type="", min_exp=None):
+    """Use explicit title and employment signals, keeping ambiguous jobs unclassified."""
+    text = normalize_title(title)
+    if re.search(r"\b(senior|sr|lead|principal|staff|architect|manager|director|head|ii|iii|iv)\b", text):
+        return "Experienced"
+    if re.search(r"\b(interns?|internships?|apprentice(?:ship)?)\b", text + " " + normalize_title(employment_type)):
+        return "Internship"
+    if min_exp is not None and min_exp > 2:
+        return "Experienced"
+    if re.search(r"\b(freshers?|trainees?|entry level|new grad(?:uate)?|graduate engineer|junior|jr|"
+                 r"associate (?:software |data )?engineer|(?:sde|swe|engineer|developer) (?:i|1))\b", text):
+        return "Entry level"
+    return "Unspecified"
+
+
 def is_india_location(location: str = "", country: str = "") -> bool:
     """Verifies that the job posting is located in India."""
     country_norm = str(country or "").strip().lower()
@@ -123,10 +141,40 @@ def is_india_location(location: str = "", country: str = "") -> bool:
     if not loc_norm:
         return False
 
-    if loc_norm.upper().endswith("IND") or loc_norm.upper().endswith(", IN"):
+    if loc_norm.upper().endswith(", IN") and not re.search(r"\b(indianapolis|fort wayne|bloomington)\b", loc_norm):
         return True
 
-    return any(token in loc_norm for token in INDIA_TOKENS)
+    return bool(_INDIA_LOCATION.search(loc_norm))
+
+
+STARTUP_MODES = {"INDIA_OR_REMOTE", "REMOTE_FROM_INDIA"}
+
+
+def india_eligibility(location, country="", work_site="", description=""):
+    """Return eligibility and remote status for this posting, never the whole board."""
+    location = location.lower()
+    site = work_site.lower()
+    evidence = location + " " + description.lower()
+    if re.search(r"\b(?:except|excluding|excludes?|outside(?: of)?|not (?:available )?in|not hiring in)\s+india\b", evidence):
+        return "INELIGIBLE", False
+    remote = site == "remote" or bool(re.search(r"\b(remote|work from anywhere)\b", location))
+    if site in {"hybrid", "onsite", "on-site"} or re.search(r"\b(?:non[- ]remote|no remote|not remote)\b", location):
+        remote = False
+    # A remote US option alongside an India office does not imply remote India.
+    parts = re.split(r"[;|]", location)
+    india = is_india_location(location, country)
+    if india and remote and len(parts) > 1 and "remote" in location:
+        remote = any(is_india_location(part) and "remote" in part for part in parts)
+    if india:
+        return "ELIGIBLE", remote
+    if re.search(r"\b(us|usa|uk|eu|europe|canada|emea|united states)[ -]only\b", location):
+        return "INELIGIBLE", remote
+    words = set(re.findall(r"\w+", location.replace("work from anywhere", "anywhere")))
+    if remote and words - {"remote"} in ({"worldwide"}, {"anywhere"}, {"global"}):
+        restricted = re.search(r"\b(?:must (?:reside|live|be based|be located)|only (?:hiring|available) in|(?:us|usa|uk|eu|europe|canada|emea)[ -]only)\b", evidence)
+        if not restricted and country.lower() in {"", "unknown"}:
+            return "ELIGIBLE", True
+    return ("UNKNOWN" if remote and not country else "INELIGIBLE"), remote
 
 
 def is_location_in_target_countries(
@@ -152,6 +200,10 @@ def is_location_in_target_countries(
             mode = "GLOBAL_WITH_UNKNOWN" if include_unknown_locations else "GLOBAL"
         else:
             mode = "SELECTED"
+
+    if mode in STARTUP_MODES:
+        status, remote = india_eligibility(location, country)
+        return status == "ELIGIBLE" and (remote or mode == "INDIA_OR_REMOTE")
 
     if mode == "GLOBAL_WITH_UNKNOWN":
         return True
@@ -224,6 +276,8 @@ def evaluate_job(
     geography_mode: Optional[str] = None,
     include_unknown_locations: bool = False,
     prevalidated_track: Optional[str] = None,
+    work_site: str = "",
+    description: str = "",
 ) -> Dict[str, Any]:
     """
     Central qualification function for Software Engineering and related technical roles.
@@ -236,7 +290,11 @@ def evaluate_job(
         reason: str (diagnostic code)
     """
     # 1. Geographic Gate
-    if not is_location_in_target_countries(
+    if geography_mode in STARTUP_MODES:
+        eligibility, remote = india_eligibility(location, country, work_site, description)
+        if eligibility != "ELIGIBLE" or (geography_mode == "REMOTE_FROM_INDIA" and not remote):
+            return {"valid": False, "track": None, "reason": "remote_unverified" if eligibility == "UNKNOWN" else "non_target_country"}
+    elif not is_location_in_target_countries(
         location,
         country,
         target_countries=target_countries,
@@ -258,6 +316,14 @@ def evaluate_job(
         return {"valid": True, "track": prevalidated_track, "reason": "valid_title"}
 
     track = get_technical_track(title)
+    if not track and geography_mode in STARTUP_MODES:
+        # Some technical internships omit "engineer" or use "engineering".
+        normalized = normalize_title(title)
+        if re.search(r"\b(?:machine learning|ml|research engineering|agentic ai) intern(?:ship)?\b"
+                     r"|\bintern(?:ship)? (?:agentic ai|machine learning)\b", normalized):
+            track = "AI / ML"
+        elif re.search(r"\banalytics engineer(?:ing)? intern(?:ship)?\b", normalized):
+            track = "Data Engineering"
     if not track:
         return {"valid": False, "track": None, "reason": "non_technical"}
 

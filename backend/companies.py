@@ -4,6 +4,20 @@ Allows decoupling board IDs and provider endpoints from scraper logic.
 """
 
 COMPANIES = {
+    "Freshworks": {
+        "provider": "smartrecruiters", "board": "freshworks",
+        "source": "Freshworks SmartRecruiters",
+        "apply_template": "https://jobs.smartrecruiters.com/Freshworks/{id}",
+    },
+    "ServiceNow": {
+        "provider": "smartrecruiters", "board": "servicenow",
+        "source": "ServiceNow Careers",
+        "apply_template": "https://careers.servicenow.com/jobs/{id}",
+        "options": {
+            "country": "in", "limit": 50, "max_results": 200,
+            "queries": ["software", "engineer", "developer", "backend", "frontend", "cloud", "qa", "full stack"],
+        },
+    },
     # Greenhouse boards (Active & Verified)
     "Groww": {
         "provider": "greenhouse",
@@ -282,3 +296,127 @@ COMPANIES = {
     }
 }
 
+
+
+# One row per public board. Only the first group also accepts India office roles.
+STARTUP_BOARDS = {
+    "Plane": ("ashby", "plane", "INDIA_OR_REMOTE"),
+    "Sarvam": ("ashby", "sarvam", "INDIA_OR_REMOTE"),
+    "Bolna": ("ashby", "bolna", "INDIA_OR_REMOTE"),
+    "SpotDraft": ("ashby", "spotdraft", "INDIA_OR_REMOTE"),
+    "Meraki Labs": ("ashby", "Meraki-Labs", "INDIA_OR_REMOTE"),
+    "Fam": ("lever", "fampay", "INDIA_OR_REMOTE"),
+    "Gushwork": ("lever", "gushwork", "INDIA_OR_REMOTE"),
+    "Hevo Data": ("lever", "hevodata", "INDIA_OR_REMOTE"),
+    "Mindtickle": ("lever", "mindtickle", "INDIA_OR_REMOTE"),
+    "Pocket FM": ("lever", "pocketfm", "INDIA_OR_REMOTE"),
+    "Zeta": ("lever", "zeta", "INDIA_OR_REMOTE"),
+    "HackerRank": ("greenhouse", "hackerrank", "INDIA_OR_REMOTE"),
+    "Atlan": ("ashby", "atlan", "REMOTE_FROM_INDIA"),
+    "SigNoz": ("ashby", "signoz", "REMOTE_FROM_INDIA"),
+    "Sardine": ("ashby", "sardine", "REMOTE_FROM_INDIA"),
+    "Secfix": ("ashby", "secfix", "REMOTE_FROM_INDIA"),
+    "FirstWork": ("ashby", "firstwork", "REMOTE_FROM_INDIA"),
+    "Apollo.io": ("ashby", "apollo", "REMOTE_FROM_INDIA"),
+    "Oscilar": ("ashby", "oscilar", "REMOTE_FROM_INDIA"),
+    "Level AI": ("ashby", "Level-AI", "REMOTE_FROM_INDIA"),
+    "ElevenLabs": ("ashby", "elevenlabs", "REMOTE_FROM_INDIA"),
+    "BJAK": ("ashby", "bjakcareer", "REMOTE_FROM_INDIA"),
+    "Axelera AI": ("ashby", "axelera", "REMOTE_FROM_INDIA"),
+    "Kong": ("ashby", "kong", "REMOTE_FROM_INDIA"),
+    "ClickHouse": ("ashby", "clickhouse", "REMOTE_FROM_INDIA"),
+    "Loopio": ("ashby", "loopio", "REMOTE_FROM_INDIA"),
+    "qlub": ("ashby", "qlub", "REMOTE_FROM_INDIA"),
+    "Outmarket": ("ashby", "outmarket", "REMOTE_FROM_INDIA"),
+    "Freehand": ("ashby", "freehand", "REMOTE_FROM_INDIA"),
+    "Playpower Labs": ("ashby", "playpowerlabs", "REMOTE_FROM_INDIA"),
+    "Kantiv": ("ashby", "kantiv", "REMOTE_FROM_INDIA"),
+    "Bidgely": ("ashby", "bidgely-inc", "REMOTE_FROM_INDIA"),
+    "OpenObserve": ("ashby", "openobserve-careers", "REMOTE_FROM_INDIA"),
+    "Quadric": ("ashby", "quadric", "REMOTE_FROM_INDIA"),
+    "Temporal": ("ashby", "temporal", "REMOTE_FROM_INDIA"),
+    "Sprinto": ("lever", "Sprinto", "REMOTE_FROM_INDIA"),
+    "Onehouse": ("lever", "Onehouse", "REMOTE_FROM_INDIA"),
+    "JumpCloud": ("lever", "jumpcloud", "REMOTE_FROM_INDIA"),
+    "HighLevel": ("lever", "gohighlevel", "REMOTE_FROM_INDIA"),
+    "Drivetrain": ("lever", "drivetrain", "REMOTE_FROM_INDIA"),
+    "Chainguard": ("greenhouse", "chainguard", "REMOTE_FROM_INDIA"),
+    "AlphaSense": ("greenhouse", "alphasenseindia", "REMOTE_FROM_INDIA"),
+    "Dscout": ("greenhouse", "dscout", "REMOTE_FROM_INDIA"),
+    "YipitData": ("greenhouse", "yipitdata", "REMOTE_FROM_INDIA"),
+    "Karat": ("greenhouse", "karat", "REMOTE_FROM_INDIA"),
+    "Gather AI": ("greenhouse", "gatherai", "REMOTE_FROM_INDIA"),
+    "FourKites": ("greenhouse", "fourkites", "REMOTE_FROM_INDIA"),
+    "ShipBob": ("greenhouse", "shipbobinc", "REMOTE_FROM_INDIA"),
+    "StarTree": ("greenhouse", "startree", "REMOTE_FROM_INDIA"),
+    "EnCharge AI": ("greenhouse", "enchargeai36", "REMOTE_FROM_INDIA"),
+
+    # Batch 2: India internships/fresher openings, then remote-from-India boards.
+    "Atlys": ("ashby", "atlys", "INDIA_OR_REMOTE"),
+    "Human Archive": ("ashby", "humanarchive", "INDIA_OR_REMOTE"),
+    "Reo.Dev": ("ashby", "reo-dev", "INDIA_OR_REMOTE"),
+    "Interview Kickstart": ("ashby", "interview-kickstart", "INDIA_OR_REMOTE"),
+    "CynLr": ("ashby", "cynlr", "INDIA_OR_REMOTE"),
+    "Certa": ("ashby", "certa", "INDIA_OR_REMOTE"),
+    "Airbound": ("ashby", "airbound", "INDIA_OR_REMOTE"),
+    "SPAN": ("ashby", "span", "INDIA_OR_REMOTE"),
+    "Wayground": ("lever", "Wayground", "INDIA_OR_REMOTE"),
+    "Stable Money": ("lever", "stable-money1", "INDIA_OR_REMOTE"),
+    "Dozee": ("lever", "dozee", "INDIA_OR_REMOTE"),
+    "CloudSEK": ("greenhouse", "cloudsek", "INDIA_OR_REMOTE"),
+    "Enterpret": ("greenhouse", "enterpret", "INDIA_OR_REMOTE"),
+    "Prodigal": ("greenhouse", "prodigal", "INDIA_OR_REMOTE"),
+    "Forma.ai": ("greenhouse", "formaaiinc3", "INDIA_OR_REMOTE"),
+    "Instawork": ("greenhouse", "instawork", "INDIA_OR_REMOTE"),
+    "Karya": ("greenhouse", "karya", "INDIA_OR_REMOTE"),
+    "CertifyOS": ("ashby", "certifyos", "REMOTE_FROM_INDIA"),
+    "Commure": ("ashby", "commure", "REMOTE_FROM_INDIA"),
+    "Ema": ("ashby", "ema", "REMOTE_FROM_INDIA"),
+    "Clipbook": ("ashby", "clipbook", "REMOTE_FROM_INDIA"),
+    "Diagrid": ("ashby", "Diagrid", "REMOTE_FROM_INDIA"),
+    "Saaf AI": ("ashby", "ahl-saafai", "REMOTE_FROM_INDIA"),
+    "Masabi": ("ashby", "masabi", "REMOTE_FROM_INDIA"),
+    "Hopper": ("ashby", "hopper", "REMOTE_FROM_INDIA"),
+    "Symmetry": ("ashby", "symmetry", "REMOTE_FROM_INDIA"),
+    "Statisfy": ("ashby", "statisfy", "REMOTE_FROM_INDIA"),
+    "DehazeLabs": ("ashby", "DehazeLabs", "REMOTE_FROM_INDIA"),
+    "Interface.ai": ("ashby", "interface-ai", "REMOTE_FROM_INDIA"),
+    "Abnormal AI": ("ashby", "Abnormal.ai", "REMOTE_FROM_INDIA"),
+    "Singular": ("ashby", "singular", "REMOTE_FROM_INDIA"),
+    "Juniper Square": ("ashby", "junipersquare", "REMOTE_FROM_INDIA"),
+    "Deepgram": ("ashby", "deepgram", "REMOTE_FROM_INDIA"),
+    "Acceldata": ("lever", "acceldata", "REMOTE_FROM_INDIA"),
+    "Zimperium": ("lever", "zimperium", "REMOTE_FROM_INDIA"),
+    "Portcast": ("lever", "portcast", "REMOTE_FROM_INDIA"),
+    "Netomi": ("lever", "netomi", "REMOTE_FROM_INDIA"),
+    "Mapsted": ("lever", "mapsted", "REMOTE_FROM_INDIA"),
+    "Kayzen": ("greenhouse", "kayzen", "REMOTE_FROM_INDIA"),
+    "Epic Kids": ("greenhouse", "epickids", "REMOTE_FROM_INDIA"),
+    "Jumio": ("greenhouse", "jumio", "REMOTE_FROM_INDIA"),
+    "Particle41": ("greenhouse", "particle41llc", "REMOTE_FROM_INDIA"),
+    "GRVT": ("ashby", "grvt", "REMOTE_FROM_INDIA"),
+    "Tessera Labs": ("ashby", "tessera-labs", "REMOTE_FROM_INDIA"),
+    "LiteLLM": ("ashby", "litellm", "REMOTE_FROM_INDIA"),
+    "Wand AI": ("ashby", "wand-ai", "REMOTE_FROM_INDIA"),
+    "Korza": ("ashby", "korza", "REMOTE_FROM_INDIA"),
+    "DualEntry": ("ashby", "dualentry", "REMOTE_FROM_INDIA"),
+    "Alpaca": ("greenhouse", "alpaca", "REMOTE_FROM_INDIA"),
+    "MinIO": ("greenhouse", "minio", "REMOTE_FROM_INDIA"),
+}
+
+def company_key(name):
+    return "".join(c for c in name.casefold() if c.isalnum())
+
+
+_names = {company_key(name) for name in COMPANIES}
+_boards = {(cfg["provider"], cfg["board"].casefold()) for cfg in COMPANIES.values() if cfg.get("board")}
+for name, (provider, board, geography) in STARTUP_BOARDS.items():
+    key = (provider, board.casefold())
+    if company_key(name) in _names or key in _boards:
+        raise ValueError(f"Duplicate company or board: {name} ({provider}/{board})")
+    _names.add(company_key(name))
+    _boards.add(key)
+    COMPANIES[name] = {
+        "provider": provider, "board": board, "geography": geography,
+        "domain": "Startups", "tags": ["startup"],
+    }

@@ -9,6 +9,12 @@ function JobCard({ job }) {
       </div>
 
       <p className="location">{job.location || "Location not specified"}</p>
+      {job.work_site === "Remote" && job.india_eligibility === "ELIGIBLE" && (
+        <p className="location">Remote from India</p>
+      )}
+      {["Internship", "Entry level"].includes(job.career_stage) && (
+        <p className="location">{job.career_stage}</p>
+      )}
       <p className="source">Source: {job.source}</p>
 
       <a href={job.link || job.apply_link} target="_blank" rel="noreferrer">

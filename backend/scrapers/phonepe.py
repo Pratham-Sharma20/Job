@@ -17,7 +17,8 @@ if backend_root not in sys.path:
 
 from pipeline import process_jobs_batch, PipelineMetrics
 
-_API_URL = "https://api.smartrecruiters.com/v1/companies/PHONEPELIMITED/postings?limit=100"
+from adapters.boards import smartrecruiters
+
 _CAREERS_URL = "https://www.phonepe.com/careers/job-openings/"
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -40,14 +41,8 @@ def _is_tech_dept(dept: str) -> bool:
 def scrape_phonepe_via_api() -> list:
     """Fetch jobs directly from PhonePe's SmartRecruiters API endpoint."""
     raw_jobs = []
-    r = requests.get(_API_URL, headers=_HEADERS, timeout=15)
-    if r.status_code != 200:
-        return []
-
-    data = r.json()
-    postings = data.get("content", [])
-
-    for item in postings:
+    for row in smartrecruiters("PHONEPELIMITED"):
+        item = row["original"]
         jid = str(item.get("id") or "").strip()
         title = str(item.get("name") or "").strip()
         if not title or not jid:
@@ -60,10 +55,6 @@ def scrape_phonepe_via_api() -> list:
                 dept = cf.get("valueLabel", "")
                 break
 
-        # Location extraction
-        loc_obj = item.get("location", {})
-        loc = loc_obj.get("fullLocation") or loc_obj.get("city") or "Bengaluru, India"
-
         # Experience & Employment details
         exp_level = item.get("experienceLevel", {}).get("label", "")
         type_emp = item.get("typeOfEmployment", {}).get("label", "")
@@ -75,8 +66,8 @@ def scrape_phonepe_via_api() -> list:
             "job_id": f"phonepe-{jid}",
             "company": "PhonePe",
             "title": title,
-            "location": loc if "india" in loc.lower() or "bengaluru" in loc.lower() else f"{loc}, India",
-            "country": "India",
+            "location": row["location"],
+            "country": row["country"],
             "experience_text": exp_text,
             "apply_link": apply_link,
             "description": f"Department: {dept} | Type: {type_emp} | Level: {exp_level}",
@@ -140,8 +131,8 @@ def scrape_phonepe_via_playwright() -> list:
                         "job_id": f"phonepe-{title}-{loc}".lower().replace(" ", "-")[:80],
                         "company": "PhonePe",
                         "title": title,
-                        "location": loc if "india" in loc.lower() else f"{loc}, India",
-                        "country": "India",
+                        "location": loc,
+                        "country": "",
                         "experience_text": "",
                         "apply_link": link,
                         "description": f"Department: {dept}",
@@ -164,7 +155,10 @@ def scrape_phonepe(metrics: Optional[PipelineMetrics] = None):
 
     try:
         # Strategy 1: ATS API (fast and structured)
-        raw_jobs = scrape_phonepe_via_api()
+        try:
+            raw_jobs = scrape_phonepe_via_api()
+        except (requests.RequestException, ValueError, KeyError):
+            raw_jobs = []
 
         # Strategy 2: Playwright DOM Fallback
         if not raw_jobs:

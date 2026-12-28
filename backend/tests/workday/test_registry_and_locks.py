@@ -95,34 +95,20 @@ def test_validator_sets_verified_at_only_on_active_and_retries_transient():
 
 
 def test_run_all_scrapers_invokes_workday_once_and_initializes_indexes():
+    import inspect
     import test as runner_module
 
-    with patch.object(runner_module, "ensure_indexes") as mock_indexes, \
-         patch.object(runner_module, "load_active_workday_companies", return_value=[]) as mock_load, \
-         patch.object(runner_module, "run_workday_scrapers", return_value=[]) as mock_wd, \
-         patch.object(runner_module, "send_grouped_telegram_digest"), \
-         patch.object(runner_module, "jobs_collection"), \
-         patch.object(runner_module, "COMPANIES", {}), \
-         patch.object(runner_module, "scrape_flipkart"), \
-         patch("builtins.print"):
-        # Replace custom_scrapers execution by patching PipelineMetrics / individual scrapers?
-        # Simpler: inspect test.py source / run with mocked custom scrapers
-        pass
-
-    # Verify run_workday_scrapers appears exactly once in run_all_scrapers
-    import inspect
     src = inspect.getsource(runner_module.run_all_scrapers)
     assert src.count("run_workday_scrapers(") == 1
     assert "ensure_indexes()" in src
+    assert "enqueue_digest_event(" in src
 
 
 def test_scheduler_shared_workday_lock_blocks_overlapping_evening_run():
     import scheduler
 
-    with patch.object(scheduler, "acquire_execution_lock", side_effect=["full-1", None]) as mock_acq, \
-         patch.object(scheduler, "release_execution_lock") as mock_rel, \
+    with patch.object(scheduler, "acquire_run_locks", return_value=None) as mock_acq, \
          patch.object(scheduler, "run_all_scrapers") as mock_run:
-        scheduler.run_scrapers()
+        assert scheduler.run_scrapers() is None
         mock_run.assert_not_called()
-        mock_rel.assert_called_once_with("full_scraper", "full-1")
-        assert mock_acq.call_args_list[1][0][0] == "workday_scraper"
+        mock_acq.assert_called_once_with("FULL")

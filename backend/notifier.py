@@ -46,7 +46,7 @@ def _post_telegram_message(
         try:
             response = requests.post(url, json=payload, timeout=15)
             if response.status_code == 200:
-                return True
+                return response.json().get("ok") is True
             if response.status_code == 429 and attempt == 0:
                 retry_after = 2
                 try:
@@ -55,10 +55,10 @@ def _post_telegram_message(
                     pass
                 time.sleep(min(retry_after, 10))
                 continue
-            print(f"Failed to send Telegram notification (status {response.status_code}): {response.text}")
+            print(f"Failed to send Telegram notification (status {response.status_code})")
             return False
         except Exception as e:
-            print(f"Error dispatching Telegram alert: {e}")
+            print(f"Error dispatching Telegram alert: {type(e).__name__}")
             return False
     return False
 
@@ -120,7 +120,7 @@ def _build_company_keyboard(
 ) -> Optional[Dict[str, Any]]:
     """Builds a 2-column inline keyboard of company-specific quick-filter links."""
     base = (frontend_url or "").strip().rstrip("/")
-    if not base:
+    if not base.startswith(("https://", "http://")):
         return None
 
     rows = []
@@ -193,20 +193,35 @@ def build_domain_digest_messages(
         chunk_companies: List[tuple] = []
 
         for company in sorted_companies:
-            c_jobs = company_map[company]
-            block = _format_company_block(company, c_jobs)
-
-            if len(current_text) + len(block) > _MAX_MESSAGE_CHARS and chunk_companies:
-                messages.append({
-                    "domain": domain,
-                    "text": current_text,
-                    "reply_markup": _build_company_keyboard(chunk_companies, frontend_url),
-                })
-                current_text = f"📂 <b>{html.escape(domain)} (cont.)</b>{block}"
-                chunk_companies = [(company, len(c_jobs))]
-            else:
-                current_text += block
-                chunk_companies.append((company, len(c_jobs)))
+            remaining = company_map[company]
+            position = 0
+            while position < len(remaining):
+                # Fit whole HTML blocks, even when one company spans many messages.
+                count = 0
+                block = ""
+                while position + count < len(remaining):
+                    candidate = _format_company_block(company, remaining[position:position + count + 1])
+                    if len(current_text) + len(candidate) > _MAX_MESSAGE_CHARS:
+                        break
+                    count += 1
+                    block = candidate
+                if not count and not chunk_companies:
+                    # An exceptionally long URL or title must not poison the entire digest.
+                    job = remaining[position]
+                    compact = {k: str(job.get(k) or "")[:160] for k in ("title", "location")}
+                    block = _format_company_block(company[:100], [compact])
+                    count = 1
+                if count:
+                    current_text += block
+                    chunk_companies.append((company, count))
+                    position += count
+                if position < len(remaining):
+                    messages.append({
+                        "domain": domain, "text": current_text,
+                        "reply_markup": _build_company_keyboard(chunk_companies, frontend_url),
+                    })
+                    current_text = f"📂 <b>{html.escape(domain)} (cont.)</b>"
+                    chunk_companies = []
 
         if chunk_companies:
             messages.append({

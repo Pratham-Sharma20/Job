@@ -1,6 +1,6 @@
 """
-Database-backed lease lock to prevent overlapping scheduled scraper executions.
-Fails closed if MongoDB is unavailable or lock state cannot be verified.
+Database-backed lease lock to prevent overlapping scheduled/manual scraper executions.
+Uses atomic MongoDB operations and fails closed if MongoDB is unavailable.
 """
 
 import logging
@@ -24,16 +24,18 @@ def acquire_execution_lock(
     run_id: Optional[str] = None,
 ) -> Optional[str]:
     """
-    Attempts to acquire a lease lock for `task`.
-    Returns the lock's run_id if acquired, or None if another active run holds the lease
-    or if lock acquisition fails (fail-closed).
+    Atomically attempts to acquire a lease lock for `task`.
+    Returns the lock's run_id (owner_id) if acquired, or None if another active run holds
+    the lease or if lock acquisition fails (fail-closed).
     """
     now_utc = datetime.now(timezone.utc)
     expires_at = now_utc + timedelta(seconds=lease_seconds)
     lock_run_id = run_id or f"{task}-{uuid.uuid4().hex[:12]}"
 
     try:
-        # Take over if lock exists and is not RUNNING, or its lease has expired
+        # Single atomic find_one_and_update with upsert=True:
+        # Succeeds if no lock doc exists yet, OR existing lock is not RUNNING, OR lease expired.
+        # If an active RUNNING lock exists, filter matches nothing and upsert hits DuplicateKeyError.
         doc = scheduler_locks_collection.find_one_and_update(
             {
                 "task": task,
@@ -47,35 +49,22 @@ def acquire_execution_lock(
                     "task": task,
                     "status": "RUNNING",
                     "run_id": lock_run_id,
+                    "owner_id": lock_run_id,
                     "started_at": now_utc,
+                    "acquired_at": now_utc,
+                    "heartbeat_at": now_utc,
                     "lease_expires_at": expires_at,
+                    "expires_at": expires_at,
                 }
             },
-            upsert=False,
+            upsert=True,
             return_document=ReturnDocument.AFTER,
         )
         if doc and doc.get("run_id") == lock_run_id:
             return lock_run_id
-
-        # If no document existed at all, insert a fresh lock (DuplicateKeyError -> lost race)
-        existing = scheduler_locks_collection.find_one(
-            {"task": task}, {"_id": 1, "status": 1, "lease_expires_at": 1}
-        )
-        if existing is None:
-            scheduler_locks_collection.insert_one(
-                {
-                    "task": task,
-                    "status": "RUNNING",
-                    "run_id": lock_run_id,
-                    "started_at": now_utc,
-                    "lease_expires_at": expires_at,
-                }
-            )
-            return lock_run_id
-
         return None
     except DuplicateKeyError:
-        logger.info("Lost lock race for %s; another worker acquired it.", task)
+        logger.info("Lock %s is already held by an active run.", task)
         return None
     except Exception as exc:
         logger.error("Execution lock check failed for %s (%s); failing closed.", task, exc)
@@ -87,11 +76,19 @@ def renew_execution_lock(
     run_id: str,
     lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> bool:
-    """Extends the lease for an active lock owned by `run_id`."""
+    """Extends the lease and heartbeat for an active lock owned by `run_id`."""
+    now_utc = datetime.now(timezone.utc)
+    expires_at = now_utc + timedelta(seconds=lease_seconds)
     try:
         res = scheduler_locks_collection.update_one(
             {"task": task, "run_id": run_id, "status": "RUNNING"},
-            {"$set": {"lease_expires_at": datetime.now(timezone.utc) + timedelta(seconds=lease_seconds)}},
+            {
+                "$set": {
+                    "heartbeat_at": now_utc,
+                    "lease_expires_at": expires_at,
+                    "expires_at": expires_at,
+                }
+            },
         )
         return res.modified_count > 0
     except Exception as exc:

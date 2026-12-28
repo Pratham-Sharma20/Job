@@ -2,6 +2,7 @@
 Domain categorization and secondary company-level filtering for scraped companies.
 """
 
+from companies import COMPANIES
 from typing import Dict, List, Optional, Iterable, Any
 
 COMPANY_DOMAINS: Dict[str, List[str]] = {
@@ -32,6 +33,10 @@ COMPANY_DOMAINS: Dict[str, List[str]] = {
         "Deloitte", "HCLTech", "LTIMindtree", "Tech Mahindra",
     ],
 }
+
+for name, config in COMPANIES.items():
+    if config.get('domain'):
+        COMPANY_DOMAINS.setdefault(config['domain'], []).append(name)
 
 _COMPANY_TO_DOMAIN: Dict[str, str] = {
     company.strip().lower(): domain
