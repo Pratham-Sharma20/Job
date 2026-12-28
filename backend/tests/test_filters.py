@@ -130,3 +130,15 @@ class TestFilters(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_career_stage():
+    from filters import classify_career_stage as stage
+    assert stage("Software Engineer Intern") == "Internship"
+    assert stage("Software Engineer", "Intern") == "Internship"
+    for title in ["SDE-I", "Junior Developer", "New Graduate Software Engineer", "Fresher SDE"]:
+        assert stage(title) == "Entry level"
+    assert stage("Software Engineer") == "Unspecified"
+    for title in ["Staff Engineer", "Senior SDE I", "SDE II"]:
+        assert stage(title) == "Experienced"
+    assert stage("Junior Developer", min_exp=4) == "Experienced"

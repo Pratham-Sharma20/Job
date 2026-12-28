@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import Sidebar from "./components/Sidebar/Sidebar";
 import Hero from "./components/Hero/Hero";
 import JobList from "./components/JobList/JobList";
@@ -8,7 +8,15 @@ import "./App.css";
 function App() {
   const [jobs, setJobs] = useState([]);
   const [search, setSearch] = useState("");
-  const [selectedCompanies, setSelectedCompanies] = useState([]);
+  const [selectedCompanies, setSelectedCompanies] = useState(() =>
+    new URLSearchParams(window.location.search).getAll("company").filter(Boolean)
+  );
+  const [uniqueCompanies, setCompanies] = useState([]);
+  const [early, setEarly] = useState(false);
+  const [totalPages, setTotalPages] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [startupsOnly, setStartupsOnly] = useState(false);
+  const [remoteIndia, setRemoteIndia] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMessage, setLoadingMessage] = useState("Loading jobs...");
   const [error, setError] = useState(null);
@@ -17,110 +25,88 @@ function App() {
   const [currentPage, setCurrentPage] = useState(1);
   const jobsPerPage = 12;
 
-  const fetchJobs = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setLoadingMessage("Loading jobs...");
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      page: currentPage, limit: jobsPerPage, facets: "1", q: search.trim(),
+    });
+    selectedCompanies.forEach(company => params.append("company", company));
+    if (startupsOnly) params.set("startup", "1");
+    if (remoteIndia) params.set("remote_india", "1");
+    if (early) params.set("early", "1");
 
-    const primaryUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-    const cloudFallbackUrl = "https://job-1-c6d4.onrender.com";
+    async function load(base, timeout) {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(timeout)]);
+      const response = await fetch(base + "/jobs?" + params, { signal });
+      if (!response.ok) throw new Error("Server returned HTTP " + response.status);
+      const result = await response.json();
+      if (!Array.isArray(result.data) || !result.pagination) throw new Error("Invalid jobs response");
+      if (controller.signal.aborted) return;
+      const pages = result.pagination.total_pages;
+      setCompanies(result.companies || []);
+      setTotalPages(pages);
+      setJobs(result.data);
+      if (currentPage > Math.max(1, pages)) setCurrentPage(Math.max(1, pages));
+    }
 
-    const fetchEndpoint = async (baseUrl, timeoutMs) => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(async () => {
+      const primary = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+      setLoading(true);
+      setError(null);
+      setLoadingMessage("Loading jobs...");
       try {
-        const res = await fetch(`${baseUrl}/jobs`, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
-        const data = await res.json();
-        if (!Array.isArray(data)) throw new Error("Invalid response format");
-        return data;
-      } catch (err) {
-        clearTimeout(timer);
-        throw err;
-      }
-    };
-
-    try {
-      // 1. Try configured backend URL
-      const data = await fetchEndpoint(primaryUrl, 10000);
-      setJobs(data);
-      setLoading(false);
-    } catch (err) {
-      console.warn(`Primary backend (${primaryUrl}) unavailable:`, err.message);
-
-      // 2. If primary was localhost and failed, try cloud fallback
-      if (primaryUrl.includes("localhost") || primaryUrl.includes("127.0.0.1")) {
-        setLoadingMessage(
-          "Local backend not detected. Connecting to cloud server (may take ~30s on cold start)..."
-        );
         try {
-          const cloudData = await fetchEndpoint(cloudFallbackUrl, 45000);
-          setJobs(cloudData);
-          setLoading(false);
-          return;
-        } catch (cloudErr) {
-          console.warn("Cloud fallback also unavailable:", cloudErr.message);
+          await load(primary, 10000);
+        } catch (err) {
+          if (controller.signal.aborted || !/localhost|127[.]0[.]0[.]1/.test(primary)) throw err;
+          setLoadingMessage("Connecting to cloud server...");
+          await load("https://job-1-c6d4.onrender.com", 45000);
         }
+      } catch (err) {
+        if (!controller.signal.aborted) setError("Could not load jobs. " + err.message);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
+    }, search ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentPage, search, selectedCompanies, startupsOnly, remoteIndia, early, retry]);
 
-      setError(
-        "Could not load jobs from backend. Make sure the backend server is running."
-      );
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchJobs();
-  }, [fetchJobs]);
-
-  // Reset to first page when search or filter changes
-  useEffect(() => {
+  const changeFilter = setter => value => {
     setCurrentPage(1);
-  }, [search, selectedCompanies]);
-
-  const uniqueCompanies = Array.from(new Set(jobs.map((job) => job.company))).sort();
-
-  const filteredJobs = jobs.filter((job) => {
-    // Check company filter
-    if (selectedCompanies.length > 0 && !selectedCompanies.includes(job.company)) {
-      return false;
-    }
-    
-    // Check text search
-    const text = `${job.company} ${job.title} ${job.location} ${job.source}`.toLowerCase();
-    return text.includes(search.toLowerCase());
-  });
-
-  // Calculate pagination data
-  const totalPages = Math.ceil(filteredJobs.length / jobsPerPage);
-  const indexOfLastJob = currentPage * jobsPerPage;
-  const indexOfFirstJob = indexOfLastJob - jobsPerPage;
-  const currentJobs = filteredJobs.slice(indexOfFirstJob, indexOfLastJob);
+    setter(value);
+  };
 
   return (
     <div className="app">
-      <Sidebar 
-        companies={uniqueCompanies} 
-        selectedCompanies={selectedCompanies} 
-        setSelectedCompanies={setSelectedCompanies} 
+      <Sidebar
+        companies={uniqueCompanies}
+        early={early}
+        setEarly={changeFilter(setEarly)}
+        startupsOnly={startupsOnly}
+        setStartupsOnly={changeFilter(setStartupsOnly)}
+        remoteIndia={remoteIndia}
+        setRemoteIndia={changeFilter(setRemoteIndia)}
+        selectedCompanies={selectedCompanies}
+        setSelectedCompanies={changeFilter(setSelectedCompanies)}
       />
       <main className="main">
-        <Hero search={search} setSearch={setSearch} />
-        <JobList 
-          jobs={currentJobs} 
-          loading={loading} 
+        <Hero search={search} setSearch={changeFilter(setSearch)} />
+        <JobList
+          jobs={jobs}
+          loading={loading}
           loadingMessage={loadingMessage}
-          error={error} 
-          onRetry={fetchJobs} 
+          error={error}
+          onRetry={() => setRetry(value => value + 1)}
         />
-        
-        {!loading && !error && filteredJobs.length > 0 && (
-          <Pagination 
-            currentPage={currentPage} 
-            totalPages={totalPages} 
-            onPageChange={setCurrentPage} 
+
+        {!loading && !error && jobs.length > 0 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
           />
         )}
       </main>

@@ -33,18 +33,21 @@ def run_scrapers(trigger: str = "LOCAL_SCHEDULER"):
 
     run_id = lock_ctx["run_id"]
     locks = lock_ctx["locks"]
+    metrics = []
     logging.info("Starting scheduled scrape run (run_id=%s)...", run_id)
     create_run_record(run_id, run_type="FULL", trigger=trigger)
     try:
-        prepare_run_environment()
         metrics = run_all_scrapers(run_id=run_id, trigger=trigger, manage_run_record=False)
+        if trigger == "GITHUB_ACTIONS":
+            from outbox import verify_run_delivery
+            verify_run_delivery(run_id)
         finalize_run_record(run_id, metrics)
         successful = sum(1 for m in metrics if m.status == "SUCCESS")
         new_jobs = sum(m.new_jobs for m in metrics)
         logging.info(f"Scheduled run completed: {successful}/{len(metrics)} scrapers successful, {new_jobs} new jobs.")
         return metrics
     except Exception as e:
-        finalize_run_record(run_id, status_override="FAILED", error_summary=str(e))
+        finalize_run_record(run_id, metrics, status_override="FAILED", error_summary=str(e))
         logging.error(f"Fatal error during scheduled run: {e}", exc_info=True)
         return None
     finally:

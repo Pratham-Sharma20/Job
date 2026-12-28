@@ -10,7 +10,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from db import ensure_indexes, scraper_runs_collection
+from db import ensure_indexes, scraper_runs_collection, source_health_collection
+from pymongo import UpdateOne
 from scrapers.workday.locks import (
     acquire_execution_lock,
     release_execution_lock,
@@ -58,6 +59,44 @@ def create_run_record(
     return doc
 
 
+def source_health(metric, previous, run_id, now):
+    failed = metric.status != "SUCCESS" or bool(metric.rejection_reasons.get("db_error"))
+    empty = not failed and metric.fetched == 0
+    failures = previous.get("consecutive_failures", 0) + 1 if failed else 0
+    zeros = previous.get("consecutive_empty", 0) + 1 if empty else 0
+    last_nonempty = previous.get("last_nonempty_at")
+    return {
+        "run_id": run_id, "checked_at": now, "fetched": metric.fetched,
+        "qualified": metric.qualified, "saved": metric.saved,
+        "consecutive_failures": failures, "consecutive_empty": zeros,
+        "last_success_at": previous.get("last_success_at") if failed else now,
+        "last_nonempty_at": now if not failed and not empty else last_nonempty,
+        "state": ("FAILED" if failed else "ZERO_AFTER_RESULTS" if empty and last_nonempty
+                  else "EMPTY" if empty else "OK"),
+    }
+
+
+def update_source_health(metrics, run_id, now):
+    sources = {m.scraper_name: m for m in metrics if isinstance(m.scraper_name, str)}
+    if not sources:
+        return []
+    previous = {d["_id"]: d for d in source_health_collection.find({"_id": {"$in": list(sources)}})}
+    writes, warnings = [], []
+    for name, metric in sources.items():
+        old = previous.get(name, {})
+        if old.get("run_id") == run_id:
+            continue
+        health = source_health(metric, old, run_id, now)
+        writes.append(UpdateOne({"_id": name}, {"$set": health}, upsert=True))
+        if health["state"] in {"FAILED", "ZERO_AFTER_RESULTS"} or health["consecutive_empty"] >= 3:
+            warnings.append(name)
+            logger.warning("Source %s: %s (failures=%s, empty runs=%s)", name, health["state"],
+                           health["consecutive_failures"], health["consecutive_empty"])
+    if writes:
+        source_health_collection.bulk_write(writes, ordered=False)
+    return warnings
+
+
 def finalize_run_record(
     run_id: str,
     metrics_list: Optional[List[Any]] = None,
@@ -89,7 +128,13 @@ def finalize_run_record(
         terminal_status = "FAILED"
 
     now_utc = datetime.now(timezone.utc)
+    try:
+        warnings = update_source_health(metrics, run_id, now_utc)
+    except Exception:
+        logger.exception("Source monitoring failed for %s", run_id)
+        warnings = None
     update_doc = {
+        "source_warnings": warnings,
         "status": terminal_status,
         "finished_at": now_utc,
         "heartbeat_at": now_utc,
@@ -122,6 +167,9 @@ def acquire_run_locks(run_type: str = "FULL") -> Optional[Dict[str, str]]:
     Acquires required locks for the requested run_type (`FULL` or `WORKDAY_ONLY`).
     Returns dict with `run_id` and `locks` if acquired, or None if conflict/unavailable.
     """
+    # The lock relies on a unique task key even on the first CLI run.
+    from db import scheduler_locks_collection
+    scheduler_locks_collection.create_index([("task", 1)], unique=True)
     run_id = f"{run_type.lower()}-{uuid.uuid4().hex[:12]}"
     if run_type == "WORKDAY_ONLY":
         wd_lock = acquire_execution_lock("workday_scraper", run_id=run_id)

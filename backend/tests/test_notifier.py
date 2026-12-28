@@ -87,6 +87,7 @@ class TestNotifierDigest(unittest.TestCase):
     @patch("notifier.requests.post")
     def test_send_grouped_telegram_digest(self, mock_post):
         mock_post.return_value = MagicMock(status_code=200)
+        mock_post.return_value.json.return_value = {"ok": True}
         jobs = [
             {"company": "Google", "title": "Software Engineer", "location": "Bengaluru", "apply_link": "https://g.co/1"},
             {"company": "TCS", "title": "Software Developer", "location": "Pune", "apply_link": "https://tcs.com/1"},
@@ -115,3 +116,26 @@ class TestNotifierDigest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_single_large_company_split_preserves_jobs():
+    jobs = [{"company": "Plane", "title": "SDE & AI " + str(i), "location": "Pune",
+             "apply_link": f"https://example.org/{i}"} for i in range(200)]
+    messages = build_domain_digest_messages(jobs)
+    assert len(messages) > 1
+    assert all(len(m["text"]) <= 3800 and m["text"].endswith("</blockquote>") for m in messages)
+    assert sum(m["text"].count("SDE &amp; AI") for m in messages) == len(jobs)
+
+
+def test_telegram_response_and_rate_limit():
+    from notifier import _post_telegram_message
+    with patch("notifier.requests.post") as post, patch("notifier.time.sleep") as sleep:
+        limited = MagicMock(status_code=429)
+        limited.json.return_value = {"parameters": {"retry_after": 2}}
+        response = MagicMock(status_code=200)
+        response.json.return_value = {"ok": True}
+        post.side_effect = [limited, response, response]
+        assert _post_telegram_message("token", "chat", "test")
+        sleep.assert_called_once_with(2)
+        response.json.return_value = {"ok": False}
+        assert not _post_telegram_message("token", "chat", "test")

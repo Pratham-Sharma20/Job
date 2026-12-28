@@ -69,3 +69,107 @@ def test_outbox_moves_to_dead_after_max_attempts(mock_post, mock_col):
     }
     with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "123"}):
         assert outbox.process_outbox_event(event) == "DEAD"
+
+
+def test_source_health_failure_empty_and_recovery():
+    from pipeline import PipelineMetrics
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    m = PipelineMetrics("Test")
+    m.fetched = 5
+    m.finish()
+    old = coordinator.source_health(m, {}, "a", now)
+    m.fetched = 0
+    old = coordinator.source_health(m, old, "b", now)
+    assert old["state"] == "ZERO_AFTER_RESULTS"
+    m.finish("ERROR")
+    for run in ["c", "d"]:
+        old = coordinator.source_health(m, old, run, now)
+    assert old["consecutive_failures"] == 2
+    m.finish()
+    m.fetched = 2
+    new = coordinator.source_health(m, old, "e", now)
+    assert new["state"] == "OK" and not new["consecutive_failures"]
+
+
+def test_actions_releases_locks_on_failure():
+    import scheduler
+    ctx = {"run_id": "run", "locks": ["full_scraper", "workday_scraper"]}
+    with patch.object(scheduler, "acquire_run_locks", return_value=ctx), patch.object(
+        scheduler, "run_all_scrapers", side_effect=RuntimeError("offline")
+    ), patch.object(scheduler, "release_run_locks") as release, patch.object(
+        scheduler, "finalize_run_record"
+    ) as finalize:
+        assert scheduler.run_scrapers("GITHUB_ACTIONS") is None
+        release.assert_called_once_with("run", ctx["locks"])
+        assert finalize.call_args.kwargs["status_override"] == "FAILED"
+
+
+def test_lost_lease_stops_delivery():
+    event = {"event_id": "digest", "locked_by": "old", "payload": {"chunks": [{"text": "x"}]}}
+    with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "1"}), patch.object(
+        outbox, "notification_outbox_collection"
+    ) as db, patch.object(outbox, "_post_telegram_message") as post:
+        db.update_one.return_value.matched_count = 0
+        assert outbox.process_outbox_event(event) == "RETRY"
+        post.assert_not_called()
+
+
+def test_digest_idempotent_per_run():
+    with patch.object(outbox, "notification_outbox_collection") as db:
+        jobs = [{"company": "Plane", "title": "Developer"}]
+        assert outbox.enqueue_digest_event("r", jobs) == outbox.enqueue_digest_event("r", jobs)
+        assert db.update_one.call_args.args[0] == {"event_id": "digest-r"}
+        assert "$setOnInsert" in db.update_one.call_args.args[1]
+
+
+def test_github_actions_entrypoint_to_telegram(monkeypatch):
+    """Exercise CLI, shared coordinator, board reader, pipeline and outbox without external I/O."""
+    import test as runner
+    import pipeline
+    import scheduler
+    import notifier
+    from adapters import boards
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "test-chat")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setattr(scheduler, "run_all_scrapers", runner.run_all_scrapers)
+    acquire = MagicMock(return_value="held")
+    release = MagicMock()
+    monkeypatch.setattr(coordinator, "acquire_execution_lock", acquire)
+    monkeypatch.setattr(coordinator, "release_execution_lock", release)
+    for key in list(vars(runner)):
+        if key.startswith("scrape_"):
+            monkeypatch.setattr(runner, key, lambda metrics: metrics.finish())
+    monkeypatch.setattr(runner, "load_active_workday_companies", lambda: [])
+    monkeypatch.setattr(runner, "COMPANIES", {"Plane": runner.COMPANIES["Plane"]})
+    monkeypatch.setattr(boards, "read_json", lambda url: {"jobs": [{
+        "id": "test-1", "title": "Software Engineer Intern", "location": "India",
+        "jobUrl": "https://example.org/job", "workplaceType": "Remote",
+    }]})
+    jobs = MagicMock()
+    jobs.update_one.return_value.upserted_id = "test-1"
+    monkeypatch.setattr(pipeline, "jobs_collection", jobs)
+    storage = MagicMock()
+    queued = []
+
+    def store(query, change, **kwargs):
+        if "$setOnInsert" in change:
+            queued.append(change["$setOnInsert"])
+        return MagicMock(matched_count=1)
+
+    storage.update_one.side_effect = store
+    storage.find_one_and_update.side_effect = lambda *a, **kw: queued.pop() if queued else None
+    storage.find_one.return_value = None
+    monkeypatch.setattr(outbox, "notification_outbox_collection", storage)
+    post = MagicMock()
+    post.return_value.status_code = 200
+    post.return_value.json.return_value = {"ok": True}
+    monkeypatch.setattr(notifier.requests, "post", post)
+    runner.main()
+    assert acquire.call_count == release.call_count == 2
+    assert jobs.update_one.call_args.args[1]["$set"]["career_stage"] == "Internship"
+    post.assert_called_once()
+    assert "Software Engineer Intern" in post.call_args.kwargs["json"]["text"]
+    assert storage.update_one.call_args.args[1]["$set"]["status"] == "DELIVERED"

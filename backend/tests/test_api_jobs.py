@@ -64,3 +64,33 @@ def test_jobs_pagination_and_validation():
         assert body["pagination"]["total_pages"] == 3
         assert body["pagination"]["has_next"] is True
         assert body["pagination"]["has_previous"] is True
+
+
+def test_dashboard_filters_and_company_facets():
+    with patch.object(flask_app, "jobs_collection") as jobs:
+        jobs.count_documents.return_value = 13
+        jobs.distinct.return_value = ["Zeta", "Certa", "Plane"]
+        cursor = jobs.find.return_value
+        cursor.sort.return_value = cursor
+        cursor.skip.return_value = cursor
+        cursor.limit.return_value = [{"title": "SDE I"}]
+        response = flask_app.app.test_client().get(
+            "/jobs?page=2&limit=12&company=Zeta&company=Plane&startup=1&remote_india=1&early=1&q=Pune&facets=1"
+        )
+        query = jobs.count_documents.call_args.args[0]
+        assert query["company"] == {"$in": ["Zeta", "Plane"]}
+        assert query["company_tags"] == "startup" and query["work_site"] == "Remote"
+        assert query["india_eligibility"] == "ELIGIBLE"
+        assert "Internship" in query["career_stage"]["$in"]
+        assert any("location" in condition for condition in query["$or"])
+        cursor.skip.assert_called_once_with(12)
+        cursor.limit.assert_called_once_with(12)
+        assert response.json["companies"] == ["Certa", "Plane", "Zeta"]
+        assert response.json["pagination"]["total_pages"] == 2
+        jobs.find.return_value = [{"job_id": "1"}]
+        assert flask_app.app.test_client().get("/jobs").json == [{"job_id": "1"}]
+
+
+def test_health_admin_token():
+    with patch.dict("os.environ", {"ADMIN_API_TOKEN": "secret"}):
+        assert flask_app.app.test_client().get("/admin/sources").status_code == 401

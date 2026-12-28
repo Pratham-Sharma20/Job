@@ -46,7 +46,7 @@ def enqueue_digest_event(run_id: str, jobs: List[Dict[str, Any]]) -> Optional[st
         return None
 
     now_utc = datetime.now(timezone.utc)
-    event_id = f"digest-{run_id}-{uuid.uuid4().hex[:8]}"
+    event_id = f"digest-{run_id}"
     chunks = [
         {
             "chunk_index": idx,
@@ -73,7 +73,7 @@ def enqueue_digest_event(run_id: str, jobs: List[Dict[str, Any]]) -> Optional[st
         "delivered_at": None,
         "last_error": None,
     }
-    notification_outbox_collection.insert_one(doc)
+    notification_outbox_collection.update_one({"event_id": event_id}, {"$setOnInsert": doc}, upsert=True)
     return event_id
 
 
@@ -112,6 +112,9 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
     Returns resulting event status: DELIVERED | RETRY | DEAD.
     """
     event_id = event["event_id"]
+    claim = {"event_id": event_id}
+    if event.get("locked_by"):
+        claim.update(locked_by=event["locked_by"], status="PROCESSING")
     now_utc = datetime.now(timezone.utc)
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN") or TELEGRAM_BOT_TOKEN
     chat_id = os.environ.get("TELEGRAM_CHAT_ID") or TELEGRAM_CHAT_ID
@@ -124,7 +127,7 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
         err = "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not configured"
         new_status = "DEAD" if attempts >= max_attempts else "RETRY"
         notification_outbox_collection.update_one(
-            {"event_id": event_id},
+            claim,
             {
                 "$set": {
                     "status": new_status,
@@ -144,6 +147,13 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
     for chunk in chunks:
         if chunk.get("delivered"):
             continue
+        if event.get("locked_by"):
+            renewed = notification_outbox_collection.update_one(
+                claim, {"$set": {"locked_until": datetime.now(timezone.utc) +
+                                  timedelta(seconds=DEFAULT_CLAIM_LEASE_SECONDS)}}
+            )
+            if not renewed.matched_count:
+                return "RETRY"
         ok = _post_telegram_message(
             bot_token=bot_token,
             chat_id=chat_id,
@@ -154,7 +164,7 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
             chunk["delivered"] = True
             # Persist per-chunk confirmation immediately to minimize duplicates on crash
             notification_outbox_collection.update_one(
-                {"event_id": event_id},
+                claim,
                 {"$set": {"payload.chunks": chunks, "updated_at": datetime.now(timezone.utc)}},
             )
         else:
@@ -164,7 +174,7 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
 
     if all_delivered:
         notification_outbox_collection.update_one(
-            {"event_id": event_id},
+            claim,
             {
                 "$set": {
                     "status": "DELIVERED",
@@ -182,7 +192,7 @@ def process_outbox_event(event: Dict[str, Any]) -> str:
 
     new_status = "DEAD" if attempts >= max_attempts else "RETRY"
     notification_outbox_collection.update_one(
-        {"event_id": event_id},
+        claim,
         {
             "$set": {
                 "status": new_status,
@@ -233,3 +243,18 @@ def retry_dead_event(event_id: str) -> bool:
         },
     )
     return res.modified_count > 0
+
+
+def verify_run_delivery(run_id):
+    """Give a scheduled digest one bounded retry before reporting a delivery failure."""
+    import time
+    query = {"run_id": run_id, "status": {"$ne": "DELIVERED"}}
+    pending = notification_outbox_collection.find_one(query)
+    if not pending:
+        return
+    if pending["status"] == "RETRY":
+        due = pending["next_retry_at"].replace(tzinfo=timezone.utc)
+        time.sleep(max(0, min(60, (due - datetime.now(timezone.utc)).total_seconds() + 1)))
+    process_outbox_batch(max_events=20)
+    if notification_outbox_collection.find_one(query):
+        raise RuntimeError("Telegram digest not delivered. Inspect notification_outbox for this run.")

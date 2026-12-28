@@ -18,10 +18,9 @@ from coordinator import (
     create_run_record,
     finalize_run_record,
     get_run_status,
-    prepare_run_environment,
     release_run_locks,
 )
-from db import client as mongo_client, ensure_indexes, jobs_collection
+from db import client as mongo_client, ensure_indexes, jobs_collection, source_health_collection
 from outbox import retry_dead_event
 from scheduler import start_scheduler_thread
 from test import run_all_scrapers
@@ -111,7 +110,6 @@ def trigger_scrape():
 
     def _run_in_background():
         try:
-            prepare_run_environment()
             metrics = run_all_scrapers(run_id=run_id, trigger="API", manage_run_record=False)
             finalize_run_record(run_id, metrics)
         except Exception as exc:
@@ -119,7 +117,12 @@ def trigger_scrape():
         finally:
             release_run_locks(run_id, locks)
 
-    threading.Thread(target=_run_in_background, daemon=True).start()
+    try:
+        threading.Thread(target=_run_in_background, daemon=True).start()
+    except RuntimeError:
+        release_run_locks(run_id, locks)
+        finalize_run_record(run_id, status_override="FAILED", error_summary="Worker could not start")
+        return jsonify({"success": False, "error": "Worker could not start"}), 503
     return jsonify({
         "success": True,
         "status": "RUNNING",
@@ -166,13 +169,24 @@ def _parse_int_param(name: str, default: int, min_val: int, max_val: int) -> Tup
     return val, None
 
 
+@app.get("/admin/sources")
+def source_health():
+    ok, error = _is_authorized()
+    if not ok:
+        return error
+    try:
+        return jsonify({"sources": list(source_health_collection.find({}).sort("_id", 1))})
+    except PyMongoError:
+        return jsonify({"error": "Database error"}), 503
+
+
 @app.route("/jobs", methods=["GET"])
 def get_jobs():
     # Preserve legacy plain-array response when called without pagination/filter query params
     has_query_controls = any(
         k in request.args
         for k in (
-            "page", "limit", "company", "country", "track",
+            "page", "limit", "company", "country", "track", "startup", "remote_india", "early", "facets",
             "employment_type", "work_site", "status", "q", "sort_by", "sort_order",
         )
     )
@@ -198,13 +212,24 @@ def get_jobs():
         sort_dir = ASCENDING if sort_order_str == "asc" else DESCENDING
 
         query: Dict[str, Any] = {}
-        applied_filters: Dict[str, str] = {}
+        applied_filters: Dict[str, Any] = {}
         for field in ("company", "country", "track", "employment_type", "work_site", "status"):
             val = request.args.get(field)
             if val and val.strip():
                 clean_val = val.strip()
                 query[field] = clean_val
                 applied_filters[field] = clean_val
+
+        companies = [v.strip() for v in request.args.getlist("company") if v.strip()]
+        if len(companies) > 1:
+            query["company"] = {"$in": companies}
+            applied_filters["company"] = companies
+        if request.args.get("startup") == "1":
+            query["company_tags"] = "startup"
+        if request.args.get("remote_india") == "1":
+            query.update(work_site="Remote", india_eligibility="ELIGIBLE")
+        if request.args.get("early") == "1":
+            query["career_stage"] = {"$in": ["Internship", "Entry level"]}
 
         q_text = request.args.get("q")
         if q_text and q_text.strip():
@@ -215,6 +240,8 @@ def get_jobs():
             query["$or"] = [
                 {"title": {"$regex": escaped, "$options": "i"}},
                 {"company": {"$regex": escaped, "$options": "i"}},
+                {"location": {"$regex": escaped, "$options": "i"}},
+                {"source": {"$regex": escaped, "$options": "i"}},
             ]
             applied_filters["q"] = clean_q
 
@@ -233,6 +260,8 @@ def get_jobs():
         return jsonify({
             "success": True,
             "data": data,
+            "companies": (sorted(c for c in jobs_collection.distinct("company") if c)
+                          if request.args.get("facets") == "1" else []),
             "pagination": {
                 "page": page,
                 "limit": limit,

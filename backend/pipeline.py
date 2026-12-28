@@ -6,8 +6,9 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from db import jobs_collection
 from normalizer import normalize_job_dict
-from filters import evaluate_job
+from filters import classify_career_stage, evaluate_job, STARTUP_MODES, india_eligibility
 from notifier import send_telegram_notification
+from companies import COMPANIES
 from company_domains import get_company_domain
 
 
@@ -47,7 +48,7 @@ class PipelineMetrics:
     def finish(self, status: str = "SUCCESS", error_message: Optional[str] = None):
         self.finished_at = datetime.now()
         self.duration_seconds = round((self.finished_at - self.started_at).total_seconds(), 2)
-        self.status = status
+        self.status = 'ERROR' if self.rejection_reasons.get('db_error') else status
         self.error_message = error_message
 
     def to_dict(self) -> Dict[str, Any]:
@@ -111,12 +112,19 @@ def process_single_job(
         geography_mode=geography_mode,
         include_unknown_locations=include_unknown_locations,
         prevalidated_track=normalized.get("prevalidated_track"),
+        work_site=normalized.get("work_site", ""),
+        description=raw_job.get("eligibility_text") or normalized["description"],
     )
 
     if not eval_result["valid"]:
         if metrics:
             metrics.record_rejection(eval_result["reason"])
         return None
+
+    if geography_mode in STARTUP_MODES:
+        _, remote = india_eligibility(normalized["location"], normalized["country"], normalized.get("work_site", ""))
+        if remote:
+            normalized["work_site"] = "Remote"
 
     if metrics:
         metrics.record_qualified()
@@ -130,9 +138,12 @@ def process_single_job(
         "brand": normalized.get("brand", ""),
         "title": normalized["title"],
         "track": eval_result["track"],
+        "career_stage": classify_career_stage(
+            normalized["title"], normalized.get("employment_type"), normalized.get("min_exp")
+        ),
         "filter_reason": eval_result["reason"],
         "location": normalized["location"],
-        "country": normalized["country"] or ("Unknown" if geography_mode in ("GLOBAL", "GLOBAL_WITH_UNKNOWN") else "India"),
+        "country": normalized["country"] or ("Unknown" if geography_mode in STARTUP_MODES or geography_mode in ("GLOBAL", "GLOBAL_WITH_UNKNOWN") else "India"),
         "experience_text": normalized["experience_text"],
         "min_exp": normalized["min_exp"],
         "max_exp": normalized["max_exp"],
@@ -142,6 +153,10 @@ def process_single_job(
         "source": normalized["source"],
         "scraped_at": datetime.now().isoformat(timespec="seconds"),
     }
+
+    if geography_mode in STARTUP_MODES:
+        job_doc["india_eligibility"] = "ELIGIBLE"
+        job_doc["company_tags"] = COMPANIES.get(normalized["company"], {}).get("tags", [])
 
     for opt_key in (
         "work_site",
@@ -200,11 +215,12 @@ def process_jobs_batch(
     raw_jobs: List[Dict[str, Any]],
     metrics: Optional[PipelineMetrics] = None,
     target_countries: Optional[List[str]] = None,
+    geography_mode: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Processes a batch of raw jobs through the central pipeline."""
     saved_jobs = []
     for raw in raw_jobs:
-        saved = process_single_job(raw, metrics, target_countries=target_countries)
+        saved = process_single_job(raw, metrics, target_countries=target_countries, geography_mode=geography_mode)
         if saved:
             saved_jobs.append(saved)
     return saved_jobs

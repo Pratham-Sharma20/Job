@@ -4,21 +4,17 @@ Executes ATS adapters (Greenhouse, Lever, Workday) and custom company scrapers
 through the centralized pipeline and filtering engine.
 """
 
-import uuid
 import requests
 from urllib.parse import quote_plus
 from typing import List, Optional
 from db import ensure_indexes, jobs_collection
 from pipeline import process_single_job, process_jobs_batch, PipelineMetrics
 from filters import DEFAULT_SEARCH_QUERIES
-from coordinator import create_run_record, finalize_run_record
 from outbox import enqueue_digest_event, process_outbox_batch
 from companies import COMPANIES
-from adapters.greenhouse import scrape_greenhouse_board
-from adapters.lever import scrape_lever_board
-from adapters.kula import scrape_kula_board
-from adapters.linkedin_guest import scrape_linkedin_guest_company
-from adapters.successfactors import scrape_successfactors_site
+from concurrent.futures import ThreadPoolExecutor
+from adapters.registry import run_configured
+from adapters.boards import READERS
 from scrapers.workday.index import run_workday_scrapers
 from scrapers.workday.registry import load_active_workday_companies
 
@@ -38,7 +34,6 @@ from scrapers.cisco import scrape_cisco
 from scrapers.atlassian import scrape_atlassian
 from scrapers.uber import scrape_uber
 from scrapers.linkedin import scrape_linkedin
-from scrapers.servicenow import scrape_servicenow
 from scrapers.intuit import scrape_intuit
 from scrapers.netflix import scrape_netflix
 from scrapers.snowflake import scrape_snowflake
@@ -59,7 +54,6 @@ from scrapers.navi import scrape_navi
 from scrapers.coindcx import scrape_coindcx
 from scrapers.khatabook import scrape_khatabook
 from scrapers.whatfix import scrape_whatfix
-from scrapers.freshworks import scrape_freshworks
 from scrapers.hasura import scrape_hasura
 from scrapers.icertis import scrape_icertis
 from scrapers.darwinbox import scrape_darwinbox
@@ -138,10 +132,13 @@ def run_all_scrapers(
     manage_run_record: bool = True,
 ) -> List[PipelineMetrics]:
     """Runs all configured ATS adapters and custom company scrapers with failure isolation."""
-    ensure_indexes()
-    active_run_id = run_id or f"full-{uuid.uuid4().hex[:12]}"
     if manage_run_record:
-        create_run_record(active_run_id, run_type="FULL", trigger=trigger)
+        from scheduler import run_scrapers
+        return run_scrapers(trigger=trigger) or []
+    if not run_id:
+        raise ValueError("A coordinated run must supply a run ID")
+    ensure_indexes()
+    active_run_id = run_id
     metrics_list: List[PipelineMetrics] = []
 
     print("\n" + "=" * 70)
@@ -166,7 +163,6 @@ def run_all_scrapers(
         ("Atlassian", scrape_atlassian),
         ("Uber", scrape_uber),
         ("LinkedIn", scrape_linkedin),
-        ("ServiceNow", scrape_servicenow),
         ("Intuit", scrape_intuit),
         ("Netflix", scrape_netflix),
         ("Snowflake", scrape_snowflake),
@@ -187,7 +183,6 @@ def run_all_scrapers(
         ("CoinDCX", scrape_coindcx),
         ("Khatabook", scrape_khatabook),
         ("Whatfix", scrape_whatfix),
-        ("Freshworks", scrape_freshworks),
         ("Hasura", scrape_hasura),
         ("Icertis", scrape_icertis),
         ("Darwinbox", scrape_darwinbox),
@@ -220,46 +215,16 @@ def run_all_scrapers(
         metrics_list.append(m)
         print(m.summary_line())
 
-    # 2. ATS Configured Companies (Greenhouse, Lever, Kula, SuccessFactors, LinkedIn Guest)
-    # Workday portals are executed via the Universal Workday Registry below.
-    for company, config in COMPANIES.items():
-        provider = config.get("provider")
-        if provider == "workday":
-            continue
-        m = PipelineMetrics(f"{company} ({provider.capitalize()})", defer_notifications=True)
-
-        try:
-            if provider == "greenhouse":
-                scrape_greenhouse_board(
-                    company, config["board"], m,
-                    india_only=config.get("india_only", False)
-                )
-            elif provider == "lever":
-                scrape_lever_board(company, config["board"], m)
-            elif provider == "kula":
-                scrape_kula_board(company, config["board"], m)
-            elif provider == "successfactors":
-                scrape_successfactors_site(
-                    company=company,
-                    host=config["host"],
-                    location=config.get("location", "India"),
-                    facet_filters=config.get("facet_filters"),
-                    search_queries=config.get("search_queries"),
-                    metrics=m,
-                )
-            elif provider == "linkedin_guest":
-                scrape_linkedin_guest_company(
-                    company=company,
-                    match_tokens=config.get("match_tokens"),
-                    search_terms=config.get("search_terms"),
-                    metrics=m
-                )
-        except Exception as e:
-            m.finish(status="ERROR", error_message=str(e))
-            print(f"ATS {company} encountered fatal error: {e}")
-
-        metrics_list.append(m)
-        print(m.summary_line())
+    # Keep legacy rate-sensitive providers sequential. Public boards are independent.
+    configured = [(name, cfg) for name, cfg in COMPANIES.items()
+                  if cfg.get("enabled", True) and cfg["provider"] != "workday"]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {name: pool.submit(run_configured, name, cfg)
+                   for name, cfg in configured if cfg["provider"] in READERS}
+        for name, cfg in configured:
+            m = futures[name].result() if name in futures else run_configured(name, cfg)
+            metrics_list.append(m)
+            print(m.summary_line())
 
     # 3. Universal Workday Registry Scrapers
     workday_companies = load_active_workday_companies()
@@ -286,17 +251,26 @@ def run_all_scrapers(
     print(f"Total jobs stored in MongoDB: {jobs_collection.count_documents({})}")
 
     all_new_jobs = [job for m in metrics_list for job in m.new_job_docs]
-    try:
-        enqueue_digest_event(active_run_id, all_new_jobs)
-        process_outbox_batch(max_events=10, worker_id=active_run_id)
-    except Exception as outbox_err:
-        print(f"Warning: notification outbox processing failed: {outbox_err}")
-
-    if manage_run_record:
-        finalize_run_record(active_run_id, metrics_list)
+    enqueue_digest_event(active_run_id, all_new_jobs)
+    delivery = process_outbox_batch(max_events=10, worker_id=active_run_id)
+    print("Telegram delivery:", delivery)
+    if delivery["dead"] or delivery["retried"]:
+        print("::warning::Telegram delivery incomplete. Check the notification outbox.")
 
     return metrics_list
 
 
+def main():
+    import os
+    from scheduler import run_scrapers
+
+    result = run_scrapers(trigger="GITHUB_ACTIONS" if os.getenv("GITHUB_ACTIONS") else "CLI")
+    if not result or not any(m.status == "SUCCESS" and m.fetched for m in result):
+        raise SystemExit("Scrape failed, lock unavailable, or no source returned data")
+    failures = sum(m.status != "SUCCESS" for m in result)
+    if failures:
+        print(f"::warning::{failures} sources failed. Check /admin/sources for details.")
+
+
 if __name__ == "__main__":
-    run_all_scrapers()
+    main()

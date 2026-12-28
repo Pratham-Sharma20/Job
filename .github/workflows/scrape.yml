@@ -6,6 +6,13 @@ on:
     - cron: '0 7 * * *'
   workflow_dispatch: # Allows manual trigger from GitHub UI
 
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job-scraper
+  cancel-in-progress: false
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
@@ -18,13 +25,18 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.10'
+        python-version: '3.12'
         cache: 'pip'
+        cache-dependency-path: backend/requirements.txt
 
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r backend/requirements.txt
+
+    - name: Run offline regression suite
+      working-directory: backend
+      run: python -m pytest tests -q
 
     - name: Install Playwright browsers with OS dependencies
       run: |
@@ -35,7 +47,11 @@ jobs:
         MONGO_URI: ${{ secrets.MONGO_URI }}
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        FRONTEND_URL: ${{ vars.FRONTEND_URL }}
         PYTHONUNBUFFERED: "1"
       run: |
+        : "${MONGO_URI:?Configure the MONGO_URI secret}"
+        : "${TELEGRAM_BOT_TOKEN:?Configure the TELEGRAM_BOT_TOKEN secret}"
+        : "${TELEGRAM_CHAT_ID:?Configure the TELEGRAM_CHAT_ID secret}"
         cd backend
         python test.py
